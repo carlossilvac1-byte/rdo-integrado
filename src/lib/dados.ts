@@ -1,0 +1,156 @@
+/**
+ * Acesso a dados: rede primeiro; sem internet, cadastros vêm do cache local.
+ * A segurança é sempre do servidor (RLS); aqui só se organiza a leitura.
+ */
+import type { Esquema } from './esquema';
+import { supabase } from './supabase';
+import { gravarCache, lerCache, bancoLocal, type FotoLocal, type RegistroLocal } from '@/offline/db';
+import type { ApiSync } from '@/offline/sync';
+
+export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null }
+export interface Area { id: string; chave: string; nome_i18n: Record<string, string>; descricao_i18n: Record<string, string>; icone: string; ordem: number; ativa: boolean }
+export interface Estrutura { id: string; obra_id: string; numero: string; tipo: string | null; latitude: number | null; longitude: number | null }
+export interface Versao { id: string; numero: number; esquema: Esquema }
+export interface FormularioPublicado { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; ordem: number; ativo: boolean; versao: Versao | null }
+
+async function redeOuCache<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
+  if (navigator.onLine) {
+    try {
+      const v = await buscar();
+      await gravarCache(chave, v);
+      return v;
+    } catch (e) {
+      const c = await lerCache<T>(chave);
+      if (c !== undefined) return c;
+      throw e;
+    }
+  }
+  const c = await lerCache<T>(chave);
+  if (c === undefined) throw new Error('semCache');
+  return c;
+}
+
+const ok = <T>(r: { data: T | null; error: unknown }): T => { if (r.error) throw r.error; return r.data as T; };
+
+export const obterObras = (org: string) => redeOuCache<Obra[]>(`obras:${org}`, async () =>
+  ok(await supabase.from('obras').select('id,organizacao_id,projeto_id,codigo,nome,status,tensao_kv,inicio_previsto,termino_previsto')
+    .eq('organizacao_id', org).is('excluido_em', null).order('codigo')));
+
+export const obterAreas = (org: string) => redeOuCache<Area[]>(`areas:${org}`, async () =>
+  ok(await supabase.from('areas').select('id,chave,nome_i18n,descricao_i18n,icone,ordem,ativa')
+    .eq('organizacao_id', org).is('excluido_em', null).order('ordem')));
+
+export const obterEstruturas = (obra: string) => redeOuCache<Estrutura[]>(`estruturas:${obra}`, async () =>
+  ok(await supabase.from('estruturas').select('id,obra_id,numero,tipo,latitude,longitude')
+    .eq('obra_id', obra).is('excluido_em', null).order('ordem').order('numero')));
+
+export const obterFormularios = (org: string) => redeOuCache<FormularioPublicado[]>(`formularios:${org}`, async () => {
+  const lista = ok(await supabase.from('formularios')
+    .select('id,area_id,chave,nome_i18n,ordem,ativo,versao:formulario_versoes!formularios_versao_publicada_fk(id,numero,esquema)')
+    .eq('organizacao_id', org).is('excluido_em', null).order('ordem').order('chave')) as unknown as FormularioPublicado[];
+  for (const f of lista) if (f.versao) await gravarCache(`versao:${f.versao.id}`, f.versao);
+  return lista;
+});
+
+/** Versão específica (registros antigos continuam presos à sua versão). */
+export const obterVersao = (id: string) => redeOuCache<Versao>(`versao:${id}`, async () =>
+  ok(await supabase.from('formulario_versoes').select('id,numero,esquema').eq('id', id).single()) as Versao);
+
+/** Baixa tudo o que o técnico precisa para trabalhar sem internet. */
+export async function baixarCadastros(org: string): Promise<void> {
+  const [obras] = await Promise.all([obterObras(org), obterAreas(org), obterFormularios(org)]);
+  await Promise.all(obras.filter((o) => o.status === 'ativa').map((o) => obterEstruturas(o.id).catch(() => undefined)));
+}
+
+// ------------------------------------------------------------------ RDO
+export interface Rdo { id: string; organizacao_id: string; obra_id: string; data: string; numero: number; status: 'em_preenchimento' | 'consolidado' | 'fechado'; parcial: boolean; justificativa: string | null; versao_atual: number; consolidado_em: string | null; fechado_em: string | null }
+export type StatusArea = 'nao_iniciado' | 'em_preenchimento' | 'pendente_validacao' | 'aprovado' | 'devolvido';
+export interface RdoArea { id: string; rdo_id: string; obra_id: string; area_id: string; status: StatusArea; sem_ocorrencia: boolean; observacao: string | null; motivo_devolucao: string | null; enviado_em: string | null; aprovado_em: string | null }
+export interface RegistroServidor { id: string; rdo_area_id: string; area_id: string; formulario_versao_id: string; dados: Record<string, unknown>; revisao: number; autor_id: string; criado_em: string; atualizado_em: string }
+export interface Anexo { id: string; registro_id: string; campo_chave: string; storage_path: string; mime: string; bytes: number }
+
+export async function obterRdo(obra: string, data: string): Promise<{ rdo: Rdo | null; areas: RdoArea[] }> {
+  return redeOuCache(`rdo:${obra}:${data}`, async () => {
+    const rdo = ok(await supabase.from('rdos').select('*').eq('obra_id', obra).eq('data', data).maybeSingle()) as Rdo | null;
+    if (!rdo) return { rdo: null, areas: [] };
+    const areas = ok(await supabase.from('rdo_areas').select('*').eq('rdo_id', rdo.id)) as RdoArea[];
+    return { rdo, areas };
+  });
+}
+
+export async function listarRdos(org: string, desde: string): Promise<Rdo[]> {
+  return redeOuCache(`rdos:${org}:${desde}`, async () =>
+    ok(await supabase.from('rdos').select('*').eq('organizacao_id', org).gte('data', desde).order('data', { ascending: false }).limit(200)) as Rdo[]);
+}
+
+export async function listarAreasDosRdos(ids: string[]): Promise<RdoArea[]> {
+  if (!ids.length) return [];
+  return redeOuCache(`rdo_areas:${ids.slice().sort().join(',').slice(0, 300)}`, async () =>
+    ok(await supabase.from('rdo_areas').select('*').in('rdo_id', ids)) as RdoArea[]);
+}
+
+export async function obterRegistrosServidor(rdoArea: string): Promise<{ registros: RegistroServidor[]; anexos: Anexo[] }> {
+  return redeOuCache(`registros:${rdoArea}`, async () => {
+    const registros = ok(await supabase.from('registros').select('id,rdo_area_id,area_id,formulario_versao_id,dados,revisao,autor_id,criado_em,atualizado_em')
+      .eq('rdo_area_id', rdoArea).is('excluido_em', null).order('criado_em')) as RegistroServidor[];
+    const anexos = registros.length ? ok(await supabase.from('anexos').select('id,registro_id,campo_chave,storage_path,mime,bytes')
+      .in('registro_id', registros.map((r) => r.id)).is('excluido_em', null)) as Anexo[] : [];
+    return { registros, anexos };
+  });
+}
+
+export async function urlsAssinadas(paths: string[]): Promise<Record<string, string>> {
+  if (!paths.length || !navigator.onLine) return {};
+  const { data } = await supabase.storage.from('evidencias').createSignedUrls(paths, 600);
+  return Object.fromEntries((data ?? []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+}
+
+// ------------------------------------------------------------------ API da fila
+export const apiSupabase: ApiSync = {
+  async salvarRegistro(r: RegistroLocal, opId: string) {
+    const { data, error } = await supabase.rpc('salvar_registro', {
+      p_id: r.id, p_obra: r.obra_id, p_data: r.data, p_area: r.area_id, p_formulario_versao: r.formulario_versao_id,
+      p_dados: r.dados, p_revisao_base: r.revisao, p_client_op: opId, p_criado_no_aparelho_em: new Date(r.criado_em).toISOString(),
+    });
+    if (error) throw error;
+    return data;
+  },
+  async excluirRegistro(id: string) {
+    const { error } = await supabase.rpc('excluir_registro', { p_id: id });
+    if (error) throw error;
+  },
+  async enviarArquivo(path: string, bytes: ArrayBuffer, mime: string) {
+    const { error } = await supabase.storage.from('evidencias').upload(path, new Uint8Array(bytes), { contentType: mime, upsert: false });
+    if (error && !/exists|duplicate/i.test(error.message)) throw error;   // já enviado antes: segue
+  },
+  async registrarAnexo(f: FotoLocal, path: string, hash: string) {
+    const { error } = await supabase.rpc('registrar_anexo', {
+      p_id: f.id, p_registro: f.registro_id, p_campo: f.campo, p_path: path, p_mime: f.mime, p_bytes: f.tamanho,
+      p_sha256: hash, p_lat: f.latitude ?? null, p_lng: f.longitude ?? null, p_capturado_em: new Date(f.capturado_em).toISOString(),
+    });
+    if (error) throw error;
+  },
+};
+
+export async function registrosLocais(obra: string, data: string, area: string) {
+  return (await bancoLocal.registros.where('[obra_id+data]').equals([obra, data]).toArray()).filter((r) => r.area_id === area && !r.excluir);
+}
+
+/** Converte "2026-12-21" para exibição, sem fuso horário. */
+export function dataBr(iso: string, idioma = 'pt-BR'): string {
+  const [a, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(a!, (m ?? 1) - 1, d ?? 1)).toLocaleDateString(idioma, { timeZone: 'UTC' });
+}
+
+export function hojeIso(): string {
+  const agora = new Date();
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+export const numeroRdo = (codigoObra: string, numero: number) => `${codigoObra}-${String(numero).padStart(4, '0')}`;
+
+/** Data (AAAA-MM-DD) de n dias atrás. */
+export function diasAtras(n: number): string {
+  return new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+}

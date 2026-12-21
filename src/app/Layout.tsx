@@ -1,8 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '@/features/auth/useAuth';
+import { apiSupabase, baixarCadastros } from '@/lib/dados';
 import { organizacoesAtivas } from '@/lib/permissions';
+import { registrarEventosDeRede } from '@/offline/sync';
 import { IndicadorConexao } from './IndicadorConexao';
 import { menuVisivel } from './menu';
 
@@ -11,6 +15,18 @@ export function Layout() {
   const { contexto, orgAtual, setOrgAtual, sair } = useAuth();
   const itens = menuVisivel(contexto, orgAtual);
   const orgs = organizacoesAtivas(contexto);
+  const qc = useQueryClient();
+
+  // Fila de sincronização: ao voltar a rede, a cada 30 s e ao sair do app
+  useEffect(() => registrarEventosDeRede(apiSupabase), []);
+  // Cadastros da organização ficam no aparelho para uso sem internet
+  useEffect(() => {
+    if (!orgAtual) return;
+    const baixar = () => void baixarCadastros(orgAtual).then(() => qc.invalidateQueries({ queryKey: ['estruturas'] })).catch(() => undefined);
+    baixar();
+    window.addEventListener('online', baixar);
+    return () => window.removeEventListener('online', baixar);
+  }, [orgAtual, qc]);
 
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'}`;

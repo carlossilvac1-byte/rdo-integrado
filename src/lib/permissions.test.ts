@@ -37,3 +37,24 @@ describe('permissões do menu', () => {
     expect(ehAdministrador(s, null)).toBe(true);
   });
 });
+
+import { podeNaArea } from './permissions';
+
+describe('permissão por obra e área', () => {
+  const ctx: Contexto = {
+    usuario: { id: 'u', email: 'u@x', nome: 'U', idioma: 'pt-BR', superadmin: false, status: 'ativo' },
+    organizacoes: [{ id: 'o', slug: 'o', nome: 'O', logo_path: null, idiomas: ['pt-BR'], status: 'ativo', permissoes: [] }],
+    vinculos: [
+      { organizacao_id: 'o', obra_id: 'ob1', area_id: 'eng', permissoes: ['registro.preencher'] },
+      { organizacao_id: 'o', obra_id: null, area_id: null, permissoes: ['obra.ver'] },
+    ],
+  };
+  it('respeita obra e área do vínculo', () => {
+    expect(podeNaArea(ctx, 'o', 'ob1', 'eng', 'registro.preencher')).toBe(true);
+    expect(podeNaArea(ctx, 'o', 'ob1', 'sso', 'registro.preencher')).toBe(false);
+    expect(podeNaArea(ctx, 'o', 'ob2', 'eng', 'registro.preencher')).toBe(false);
+  });
+  it('vínculo com obra e área nulas vale para todas', () => {
+    expect(podeNaArea(ctx, 'o', 'qualquer', 'qualquer', 'obra.ver')).toBe(true);
+  });
+});

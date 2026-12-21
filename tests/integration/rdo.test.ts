@@ -309,3 +309,12 @@ describe('Central de Usuários', () => {
     await expect(asUser(C.adminForm.id, `select public.salvar_vinculos($1,'[]')`, [m.id])).rejects.toThrow(/ao menos um vínculo/);
   });
 });
+
+describe('participantes do RDO', () => {
+  it('devolve só nomes de quem participou, e só para quem vê a obra', async () => {
+    const nomes = (await asUser(C.leitor.id, `select nome from public.participantes_rdo($1) order by nome`, [rdoId])).map((x) => x.nome);
+    expect(nomes).toEqual(expect.arrayContaining(['Coord Eng', 'Gestor', 'Tec Eng', 'Tec SSO']));
+    expect(nomes).not.toContain('Leitor');
+    expect(await asUser(C.fora.id, `select * from public.participantes_rdo($1)`, [rdoId])).toHaveLength(0);
+  });
+});

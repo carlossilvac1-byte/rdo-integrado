@@ -1,5 +1,5 @@
-import { Home, Settings, ShieldCheck, type LucideIcon } from 'lucide-react';
-import { ehAdministrador, podeNaOrganizacao, type Contexto } from '@/lib/permissions';
+import { ClipboardList, Home, Settings, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ehAdministrador, podeEmAlgumaObra, type Contexto } from '@/lib/permissions';
 
 export interface ItemMenu {
   id: string;
@@ -10,17 +10,14 @@ export interface ItemMenu {
 }
 
 /**
- * Somente itens com funcionalidade real entram no menu. Os módulos do menu
- * principal da especificação (Dashboard, Obras, RDOs, Áreas, Ocorrências,
- * Pendências, Relatórios) são adicionados aqui à medida que cada etapa
- * os entrega — nunca como tela ilustrativa.
+ * Somente itens com funcionalidade real entram no menu. Ocorrências,
+ * Pendências e Relatórios avulsos entram quando as respectivas etapas
+ * forem entregues (o PDF e o WhatsApp já estão no painel do RDO).
  */
 export const MENU: ItemMenu[] = [
   { id: 'inicio', rotulo: 'menu.inicio', rota: '/', icone: Home, visivel: () => true },
-  {
-    id: 'acessos', rotulo: 'menu.acessos', rota: '/admin/acessos', icone: ShieldCheck,
-    visivel: (ctx, org) => ehAdministrador(ctx, org) && podeNaOrganizacao(ctx, org, 'admin.usuarios'),
-  },
+  { id: 'rdos', rotulo: 'menu.rdos', rota: '/rdos', icone: ClipboardList, visivel: (ctx, org) => podeEmAlgumaObra(ctx, org, 'obra.ver') },
+  { id: 'admin', rotulo: 'menu.administracao', rota: '/admin', icone: ShieldCheck, visivel: (ctx, org) => ehAdministrador(ctx, org) },
   { id: 'configuracoes', rotulo: 'menu.configuracoes', rota: '/configuracoes', icone: Settings, visivel: () => true },
 ];
 

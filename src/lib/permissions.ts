@@ -53,3 +53,13 @@ export function ehAdministrador(ctx: Contexto, orgId: string | null): boolean {
   const org = ctx.organizacoes.find((o) => o.id === orgId && o.status === 'ativo');
   return Boolean(org?.permissoes.some((p) => p.startsWith('admin.')));
 }
+
+/** Permissão operacional numa obra e área específicas (espelho de privado.pode). */
+export function podeNaArea(ctx: Contexto, orgId: string | null, obraId: string, areaId: string | null, permissao: string): boolean {
+  if (ctx.usuario?.superadmin) return true;
+  if (!orgId || !ctx.organizacoes.some((o) => o.id === orgId && o.status === 'ativo')) return false;
+  return ctx.vinculos.some((v) => v.organizacao_id === orgId
+    && (v.obra_id === null || v.obra_id === obraId)
+    && (areaId === null || v.area_id === null || v.area_id === areaId)
+    && v.permissoes.includes(permissao));
+}

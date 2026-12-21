@@ -13,7 +13,18 @@ import DefinirSenha from '@/features/auth/DefinirSenha';
 import SolicitarAcesso from '@/features/auth/SolicitarAcesso';
 import Inicio from '@/features/inicio/Inicio';
 import Configuracoes from '@/features/configuracoes/Configuracoes';
-import Acessos from '@/features/admin/acessos/Acessos';
+import AdminInicio from '@/features/admin/AdminInicio';
+import Areas from '@/features/admin/areas/Areas';
+import EditorFormulario from '@/features/admin/formularios/EditorFormulario';
+import Formularios from '@/features/admin/formularios/Formularios';
+import Obras from '@/features/admin/obras/Obras';
+import Torres from '@/features/admin/obras/Torres';
+import Usuarios from '@/features/admin/usuarios/Usuarios';
+import AreaDia from '@/features/rdo/AreaDia';
+import RdoLista from '@/features/rdo/RdoLista';
+import RdoPainel from '@/features/rdo/RdoPainel';
+import RegistroEditor from '@/features/rdo/RegistroEditor';
+import Sincronizacao from '@/features/rdo/Sincronizacao';
 
 function Rotas() {
   const { t } = useTranslation();
@@ -42,7 +53,19 @@ function Rotas() {
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="configuracoes" element={<Configuracoes />} />
-        <Route path="admin/acessos" element={<Acessos />} />
+        <Route path="rdos" element={<RdoLista />} />
+        <Route path="rdo/:obra/:data" element={<RdoPainel />} />
+        <Route path="rdo/:obra/:data/area/:area" element={<AreaDia />} />
+        <Route path="rdo/:obra/:data/area/:area/registro/:id" element={<RegistroEditor />} />
+        <Route path="sincronizacao" element={<Sincronizacao />} />
+        <Route path="admin" element={<AdminInicio />} />
+        <Route path="admin/obras" element={<Obras />} />
+        <Route path="admin/obras/:obra/torres" element={<Torres />} />
+        <Route path="admin/usuarios" element={<Usuarios />} />
+        <Route path="admin/acessos" element={<Navigate to="/admin/usuarios" replace />} />
+        <Route path="admin/areas" element={<Areas />} />
+        <Route path="admin/formularios" element={<Formularios />} />
+        <Route path="admin/formularios/:id" element={<EditorFormulario />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
