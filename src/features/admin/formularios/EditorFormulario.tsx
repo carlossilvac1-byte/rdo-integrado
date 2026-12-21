@@ -167,8 +167,10 @@ function Editor({ id, dados }: { id: string; dados: DadosForm }) {
                   <div className="flex items-center gap-1 p-2">
                     <button type="button" className="flex min-h-11 flex-1 items-center gap-2 text-left text-sm" onClick={() => setAberto(exp ? null : c.chave)} aria-expanded={exp}>
                       {exp ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                      <span className="font-medium">{c.rotulo['pt-BR'] || t('admin.forms.semRotulo')}</span>
-                      <span className="text-xs text-slate-500">· {t(`tipo.${c.tipo}`)}{c.obrigatorio ? ' · *' : ''}{c.visivel_se ? ` · ${t('admin.forms.condicional')}` : ''}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{c.rotulo['pt-BR'] || t('admin.forms.semRotulo')}</span>
+                        <span className="block text-xs text-slate-500">{t(`tipo.${c.tipo}`)}{c.obrigatorio ? ` · ${t('admin.forms.obrigatorio')}` : ''}{c.visivel_se ? ` · ${t('admin.forms.condicional')}` : ''}</span>
+                      </span>
                     </button>
                     <Botao variante="fantasma" aria-label={t('admin.subir')} disabled={ci === 0} icone={<ArrowUp className="h-4 w-4" />} onClick={() => setSecao(si, (x) => ({ ...x, campos: mover(x.campos, ci, -1) }))} />
                     <Botao variante="fantasma" aria-label={t('admin.descer')} disabled={ci === s.campos.length - 1} icone={<ArrowDown className="h-4 w-4" />} onClick={() => setSecao(si, (x) => ({ ...x, campos: mover(x.campos, ci, 1) }))} />

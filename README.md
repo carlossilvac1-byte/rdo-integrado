@@ -3,9 +3,10 @@
 Plataforma multiempresa de Relatório Diário de Obras para obras de transmissão de energia.
 PWA em React + TypeScript, com Supabase (Postgres, Auth, Storage, Edge Functions).
 
-> **Situação: Etapa 2 (infraestrutura) concluída.** Autenticação, isolamento multiempresa,
-> papéis, convites e aprovação de acesso estão prontos e testados. Os módulos operacionais
-> chegam nas próximas etapas. Não use dados reais até a hospedagem ser autorizada (ver `docs/ativar-supabase.md`).
+> **Situação: v0.3.0 — primeira versão utilizável.** Registro diário por área com fotos e modo offline,
+> validação e devolução, RDO Geral com consolidação parcial, fechamento e versões, PDF e WhatsApp,
+> administração de obras, torres, áreas, usuários e formulários. Não use dados reais até a hospedagem
+> ser autorizada (ver `docs/ativar-supabase.md`). Guia de uso: `docs/guia-rapido.md`.
 
 ## Como rodar localmente
 

@@ -15,3 +15,10 @@ Resumo do que está implementado:
 - **Auditoria:** gatilho genérico grava antes/depois/campos alterados/autor em `auditoria`.
 
 Decisões registradas em `docs/adr/`.
+
+## v0.3 (operação)
+- Escrita operacional só por RPC (`salvar_registro`, `registrar_anexo`, `enviar_area`, `aprovar_area`, `devolver_area`,
+  `declarar_sem_ocorrencia`, `consolidar_rdo`, `fechar_rdo`, `reabrir_rdo`, `publicar_formulario`, `salvar_vinculos`).
+- `privado.validar_dados` confere cada registro contra a versão do formulário no envio; o app repete a mesma regra
+  (`src/lib/esquema.ts`) apenas para avisar antes.
+- Fila offline: `src/offline/` (ADR 0004). Relatórios: `src/features/relatorios/`.

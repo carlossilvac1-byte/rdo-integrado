@@ -354,7 +354,9 @@
       "consolidar": "Report consolidated.",
       "fechar": "Report closed.",
       "reabrir": "Report reopened. The previous version was kept."
-    }
+    },
+    "justificativaObrigatoria": "Enter a justification to consolidate with pending areas.",
+    "motivoObrigatorio": "Enter the reason for reopening."
   },
   "registro": {
     "versaoFormulario": "Form version {{n}}",

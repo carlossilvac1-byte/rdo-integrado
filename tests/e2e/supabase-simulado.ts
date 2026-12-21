@@ -1,3 +1,9 @@
+/**
+ * Supabase simulado para testes de interface: guarda estado em memória
+ * (obras, áreas, formulários, RDO, registros, anexos) e registra cada chamada.
+ * As regras de segurança reais são testadas no Postgres (tests/integration).
+ */
+import { readFileSync } from 'node:fs';
 import type { Page, Route } from '@playwright/test';
 
 export const ORG = '11111111-1111-4111-8111-111111111111';
@@ -5,8 +11,14 @@ export const OBRA = '22222222-2222-4222-8222-222222222222';
 export const PERFIL_TEC = '33333333-3333-4333-8333-333333333333';
 export const PERFIL_ADMIN = '44444444-4444-4444-8444-444444444444';
 export const AREA_ENG = '55555555-5555-4555-8555-555555555555';
+export const AREA_SSO = '55555555-5555-4555-8555-555555555556';
 export const SOL = '66666666-6666-4666-8666-666666666666';
+export const FORM_ENG = '88888888-8888-4888-8888-888888888888';
+export const VERSAO_ENG = '99999999-9999-4999-8999-999999999999';
+export const TORRE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USUARIO = '77777777-7777-4777-8777-777777777777';
+const ESQUEMA = JSON.parse(readFileSync('tests/fixtures/esquema-producao.json', 'utf8'));
+const FOTO = readFileSync('tests/fixtures/foto-paisagem.jpg');
 
 type Perfil = 'sem-acesso' | 'tecnico' | 'admin';
 
@@ -15,11 +27,13 @@ export function contexto(perfil: Perfil) {
   if (perfil === 'sem-acesso') {
     return { usuario, organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR'], status: 'aguardando', permissoes: [] }], vinculos: [] };
   }
+  const gestor = ['dashboard.ver', 'obra.ver', 'rdo.abrir', 'rdo.consolidar', 'rdo.fechar', 'rdo.reabrir', 'registro.aprovar', 'registro.devolver', 'registro.revisar', 'registro.ver', 'relatorio.gerar'];
   return {
     usuario,
     organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR', 'es', 'en'], status: 'ativo',
-      permissoes: perfil === 'admin' ? ['admin.areas', 'admin.obras', 'admin.usuarios'] : [] }],
-    vinculos: [{ organizacao_id: ORG, obra_id: OBRA, area_id: perfil === 'admin' ? null : AREA_ENG, permissoes: ['obra.ver', 'registro.preencher'] }],
+      permissoes: perfil === 'admin' ? ['admin.areas', 'admin.formularios', 'admin.obras', 'admin.usuarios'] : [] }],
+    vinculos: [{ organizacao_id: ORG, obra_id: perfil === 'admin' ? null : OBRA, area_id: perfil === 'admin' ? null : AREA_ENG,
+      permissoes: perfil === 'admin' ? gestor : ['obra.ver', 'rdo.abrir', 'registro.preencher', 'registro.ver'] }],
   };
 }
 
@@ -31,50 +45,170 @@ function jwtFalso() {
 const json = (route: Route, corpo: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(corpo) });
 
-/** Simula o Supabase. Registra as chamadas de RPC para conferência. */
-export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senhaCorreta?: string } = {}) {
-  const chamadas: { rota: string; corpo: any }[] = [];
+const hoje = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+export interface Estado {
+  tabelas: Record<string, any[]>;
+  ops: Map<string, unknown>;
+  arquivos: string[];
+}
+
+function estadoInicial(): Estado {
+  const nome = (pt: string) => ({ 'pt-BR': pt });
+  return {
+    ops: new Map(), arquivos: [],
+    tabelas: {
+      obras: [{ id: OBRA, organizacao_id: ORG, projeto_id: 'p1', codigo: 'TN13', nome: 'Lote 13', status: 'ativa', tensao_kv: 500, inicio_previsto: null, termino_previsto: null }],
+      projetos: [{ id: 'p1', organizacao_id: ORG, codigo: 'LT-C3', nome: 'LT 500 kV Colinas–Ribeiro Gonçalves C3', tensao_kv: 500, status: 'ativo' }],
+      areas: [
+        { id: AREA_ENG, organizacao_id: ORG, chave: 'engenharia', nome_i18n: { 'pt-BR': 'Engenharia', es: 'Ingeniería', en: 'Engineering' }, descricao_i18n: {}, icone: 'hard-hat', ordem: 1, ativa: true },
+        { id: AREA_SSO, organizacao_id: ORG, chave: 'sso', nome_i18n: nome('SSO'), descricao_i18n: {}, icone: 'shield', ordem: 2, ativa: true },
+      ],
+      formularios: [{ id: FORM_ENG, organizacao_id: ORG, area_id: AREA_ENG, chave: 'producao_diaria', nome_i18n: nome('Produção diária'), ordem: 0, ativo: true,
+        rascunho: ESQUEMA, versao_publicada_id: VERSAO_ENG, versao: { id: VERSAO_ENG, numero: 1, esquema: ESQUEMA }, versoes: [{ id: VERSAO_ENG }] }],
+      formulario_versoes: [{ id: VERSAO_ENG, formulario_id: FORM_ENG, numero: 1, esquema: ESQUEMA, publicado_em: '2026-12-01T10:00:00Z', notas: 'Versão inicial padrão' }],
+      estruturas: [{ id: TORRE, obra_id: OBRA, ordem: 1, numero: 'T-001', tipo: 'Ancoragem', latitude: null, longitude: null }],
+      perfis_acesso: [
+        { id: PERFIL_ADMIN, organizacao_id: ORG, ativo: true, chave: 'admin_org', nome_i18n: nome('Administrador da organização'), sistema: true },
+        { id: PERFIL_TEC, organizacao_id: ORG, ativo: true, chave: 'tecnico_campo', nome_i18n: nome('Técnico de campo'), sistema: true },
+      ],
+      solicitacoes_acesso: [{ id: SOL, organizacao_id: ORG, status: 'aguardando', mensagem: 'Sou técnico da TN13', motivo_decisao: null, criado_em: '2026-12-21T12:00:00Z', usuario: { nome: 'Joana Campo', email: 'joana@teste.local' } }],
+      membros_organizacao: [], convites: [], rdos: [], rdo_areas: [], registros: [], anexos: [], transicoes: [], rdo_versoes: [],
+      organizacoes: [{ id: ORG, nome: 'EDP Teste', nome_exibicao: 'EDP Teste' }],
+    },
+  };
+}
+
+/** Filtros PostgREST suficientes para o app: eq, in, is, gte. */
+function filtrar(linhas: any[], params: URLSearchParams) {
+  let out = linhas;
+  for (const [col, expr] of params) {
+    if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(col)) continue;
+    const [op, ...resto] = expr.split('.'); const val = resto.join('.');
+    out = out.filter((r) => {
+      const v = r[col];
+      if (op === 'eq') return String(v) === val;
+      if (op === 'in') return val.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(v));
+      if (op === 'is') return val === 'null' ? v === null || v === undefined : String(v) === val;
+      if (op === 'gte') return String(v) >= val;
+      return true;
+    });
+  }
+  return out;
+}
+
+/** Simula o Supabase. Retorna as chamadas e o estado para conferência. */
+export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senhaCorreta?: string; falharPrimeiroSalvar?: boolean } = {}) {
+  const chamadas: { metodo: string; rota: string; corpo: any }[] = [];
+  const est = estadoInicial();
+  let falhar = Boolean(opcoes.falharPrimeiroSalvar);
+
   await page.route('https://supabase.teste.local/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    const corpo = req.postDataJSON?.() ?? null;
-    chamadas.push({ rota: url.pathname, corpo });
+    const rota = url.pathname;
+    let corpo: any = null;
+    try { corpo = req.postDataJSON(); } catch { corpo = null; }
+    chamadas.push({ metodo: req.method(), rota, corpo });
+    const T = est.tabelas;
 
-    if (url.pathname === '/auth/v1/token') {
-      if (opcoes.senhaCorreta && corpo?.password !== opcoes.senhaCorreta) {
-        return json(route, { error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
+    // ---------------- Auth
+    if (rota === '/auth/v1/token') {
+      if (opcoes.senhaCorreta && corpo?.password !== opcoes.senhaCorreta) return json(route, { error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
+      return json(route, { access_token: jwtFalso(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
+        refresh_token: 'refresh-falso', user: { id: USUARIO, email: 'carlos@teste.local', aud: 'authenticated', role: 'authenticated' } });
+    }
+    if (rota === '/auth/v1/logout') return route.fulfill({ status: 204 });
+
+    // ---------------- Storage
+    if (rota.startsWith('/storage/v1/object/sign/evidencias') && req.method() === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'image/jpeg', body: FOTO });
+    }
+    if (rota.startsWith('/storage/v1/object/sign/evidencias')) {
+      return json(route, (corpo?.paths ?? []).map((p: string) => ({ path: p, signedURL: `/object/sign/evidencias/${p}?token=x`, signedUrl: `https://supabase.teste.local/arquivo/${p}`, error: null })));
+    }
+    if (rota.startsWith('/storage/v1/object/evidencias/')) {
+      est.arquivos.push(rota.replace('/storage/v1/object/evidencias/', ''));
+      return json(route, { Key: rota });
+    }
+    if (rota.startsWith('/arquivo/')) return route.fulfill({ status: 200, contentType: 'image/jpeg', body: FOTO });
+
+    // ---------------- RPC
+    if (rota.startsWith('/rest/v1/rpc/')) {
+      const fn = rota.replace('/rest/v1/rpc/', '');
+      switch (fn) {
+        case 'aceitar_convites': return json(route, 0);
+        case 'registrar_acesso': return route.fulfill({ status: 204 });
+        case 'meu_contexto': return json(route, contexto(perfil));
+        case 'solicitar_acesso':
+          return corpo?.p_slug === 'nao-existe' ? json(route, { code: 'P0002', message: 'Código de organização não encontrado' }, 404) : json(route, SOL);
+        case 'decidir_solicitacao': case 'cancelar_convite': case 'salvar_vinculos': case 'definir_status_membro': return route.fulfill({ status: 204 });
+        case 'abrir_rdo': return json(route, abrirRdo(est, corpo.p_obra, corpo.p_data));
+        case 'salvar_registro': {
+          if (falhar) { falhar = false; return route.abort('internetdisconnected'); }
+          if (est.ops.has(corpo.p_client_op)) return json(route, est.ops.get(corpo.p_client_op));
+          const rdo = abrirRdo(est, corpo.p_obra, corpo.p_data);
+          const ra = T.rdo_areas!.find((x) => x.rdo_id === rdo && x.area_id === corpo.p_area);
+          const atual = T.registros!.find((x) => x.id === corpo.p_id);
+          if (atual && atual.revisao !== corpo.p_revisao_base) return json(route, { situacao: 'conflito', id: atual.id, revisao: atual.revisao, dados: atual.dados });
+          if (atual) Object.assign(atual, { dados: corpo.p_dados, revisao: atual.revisao + 1 });
+          else T.registros!.push({ id: corpo.p_id, rdo_id: rdo, rdo_area_id: ra.id, area_id: corpo.p_area, formulario_versao_id: corpo.p_formulario_versao,
+            dados: corpo.p_dados, revisao: 1, autor_id: USUARIO, criado_em: new Date().toISOString(), atualizado_em: new Date().toISOString(), excluido_em: null });
+          if (ra.status === 'nao_iniciado') ra.status = 'em_preenchimento';
+          const reg = T.registros!.find((x) => x.id === corpo.p_id);
+          const res = { situacao: 'ok', id: reg.id, revisao: reg.revisao, rdo_id: rdo, rdo_area_id: ra.id };
+          est.ops.set(corpo.p_client_op, res);
+          return json(route, res);
+        }
+        case 'registrar_anexo':
+          if (!T.anexos!.some((a) => a.id === corpo.p_id)) T.anexos!.push({ id: corpo.p_id, registro_id: corpo.p_registro, campo_chave: corpo.p_campo, storage_path: corpo.p_path, mime: corpo.p_mime, bytes: corpo.p_bytes, excluido_em: null });
+          return route.fulfill({ status: 204 });
+        case 'enviar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); ra.status = 'pendente_validacao'; return route.fulfill({ status: 204 }); }
+        case 'aprovar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); ra.status = 'aprovado'; return route.fulfill({ status: 204 }); }
+        case 'consolidar_rdo': { const r = T.rdos!.find((x) => x.id === corpo.p_rdo); Object.assign(r, { status: 'consolidado', versao_atual: r.versao_atual + 1, parcial: Boolean(corpo.p_justificativa), justificativa: corpo.p_justificativa }); return json(route, r.versao_atual); }
+        case 'publicar_formulario': {
+          const f = T.formularios!.find((x) => x.id === corpo.p_formulario);
+          const v = { id: `v${T.formulario_versoes!.length + 1}`, formulario_id: f.id, numero: T.formulario_versoes!.filter((x) => x.formulario_id === f.id).length + 1, esquema: f.rascunho, publicado_em: new Date().toISOString(), notas: corpo.p_notas };
+          T.formulario_versoes!.push(v); f.versao_publicada_id = v.id; f.versao = v;
+          return json(route, v.id);
+        }
+        case 'participantes_rdo': return json(route, [{ id: USUARIO, nome: 'Carlos Teste' }]);
+        default: return json(route, { message: `rpc não simulada: ${fn}` }, 404);
       }
-      return json(route, {
-        access_token: jwtFalso(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
-        refresh_token: 'refresh-falso', user: { id: USUARIO, email: 'carlos@teste.local', aud: 'authenticated', role: 'authenticated' },
-      });
     }
-    if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 });
-    if (url.pathname === '/rest/v1/rpc/aceitar_convites') return json(route, 0);
-    if (url.pathname === '/rest/v1/rpc/registrar_acesso') return route.fulfill({ status: 204 });
-    if (url.pathname === '/rest/v1/rpc/meu_contexto') return json(route, contexto(perfil));
-    if (url.pathname === '/rest/v1/rpc/solicitar_acesso') {
-      return corpo?.p_slug === 'nao-existe'
-        ? json(route, { code: 'P0002', message: 'Código de organização não encontrado' }, 404)
-        : json(route, SOL);
+
+    // ---------------- Tabelas
+    if (rota.startsWith('/rest/v1/')) {
+      const tabela = rota.replace('/rest/v1/', '');
+      const linhas = T[tabela];
+      if (!linhas) return json(route, { message: `tabela não simulada: ${tabela}` }, 404);
+      const metodo = req.method();
+      if (metodo === 'GET') {
+        const r = filtrar(linhas, url.searchParams);
+        if ((req.headers()['accept'] ?? '').includes('vnd.pgrst.object')) return r[0] ? json(route, r[0]) : json(route, { message: 'nenhuma linha' }, 406);
+        return json(route, r);
+      }
+      if (metodo === 'PATCH') { filtrar(linhas, url.searchParams).forEach((l) => Object.assign(l, corpo)); return route.fulfill({ status: 204 }); }
+      if (metodo === 'POST') {
+        const novos = (Array.isArray(corpo) ? corpo : [corpo]).map((x: any) => ({ id: `n${linhas.length + 1}`, ...x }));
+        linhas.push(...novos);
+        return (req.headers()['accept'] ?? '').includes('vnd.pgrst.object') ? json(route, novos[0], 201) : json(route, novos, 201);
+      }
     }
-    if (url.pathname === '/rest/v1/rpc/decidir_solicitacao') return route.fulfill({ status: 204 });
-    if (url.pathname === '/rest/v1/obras') return json(route, [{ id: OBRA, codigo: 'TN13', nome: 'Lote 13', status: 'ativa' }]);
-    if (url.pathname === '/rest/v1/areas') return json(route, [{ id: AREA_ENG, chave: 'engenharia', nome_i18n: { 'pt-BR': 'Engenharia', es: 'Ingeniería', en: 'Engineering' }, icone: 'hard-hat', ordem: 1 }]);
-    if (url.pathname === '/rest/v1/perfis_acesso') {
-      return json(route, [
-        { id: PERFIL_ADMIN, chave: 'admin_org', nome_i18n: { 'pt-BR': 'Administrador da organização' }, sistema: true },
-        { id: PERFIL_TEC, chave: 'tecnico_campo', nome_i18n: { 'pt-BR': 'Técnico de campo' }, sistema: true },
-      ]);
-    }
-    if (url.pathname === '/rest/v1/solicitacoes_acesso') {
-      return json(route, [{ id: SOL, status: 'aguardando', mensagem: 'Sou técnico da TN13', motivo_decisao: null,
-        criado_em: '2026-12-21T12:00:00Z', usuario: { nome: 'Joana Campo', email: 'joana@teste.local' } }]);
-    }
-    if (url.pathname === '/rest/v1/usuarios') return route.fulfill({ status: 204 });
-    return json(route, { message: `rota não simulada: ${url.pathname}` }, 404);
+    return json(route, { message: `rota não simulada: ${rota}` }, 404);
   });
-  return chamadas;
+  return Object.assign(chamadas, { estado: est });
+}
+
+function abrirRdo(est: Estado, obra: string, data: string): string {
+  const T = est.tabelas;
+  let r = T.rdos!.find((x) => x.obra_id === obra && x.data === data);
+  if (!r) {
+    r = { id: `rdo-${data}`, organizacao_id: ORG, obra_id: obra, data, numero: T.rdos!.length + 1, status: 'em_preenchimento', parcial: false, justificativa: null, versao_atual: 0, consolidado_em: null, fechado_em: null };
+    T.rdos!.push(r);
+    for (const a of T.areas!) T.rdo_areas!.push({ id: `ra-${a.chave}-${data}`, rdo_id: r.id, obra_id: obra, area_id: a.id, status: 'nao_iniciado', sem_ocorrencia: false, observacao: null, motivo_devolucao: null, enviado_em: null, aprovado_em: null });
+  }
+  return r.id;
 }
 
 export async function entrar(page: Page) {
@@ -83,3 +217,5 @@ export async function entrar(page: Page) {
   await page.getByLabel('Senha', { exact: true }).fill('obra2026segura');
   await page.getByRole('button', { name: 'Entrar' }).click();
 }
+
+export const dataHoje = hoje;

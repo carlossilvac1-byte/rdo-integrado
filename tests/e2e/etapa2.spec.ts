@@ -44,13 +44,12 @@ test.describe('autenticação e acesso', () => {
 });
 
 test.describe('menu e permissões', () => {
-  test('técnico não vê o menu de Acessos', async ({ page }) => {
+  test('técnico não vê o menu de Administração', async ({ page }) => {
     await simularSupabase(page, 'tecnico');
     await entrar(page);
     await expect(page.getByRole('heading', { name: /Olá, Carlos Teste/ })).toBeVisible();
     await expect(page.getByText('TN13').first()).toBeVisible();
-    await expect(page.getByText('Engenharia').first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Acessos' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Administração' })).toHaveCount(0);
     await page.goto('/#/admin/acessos');
     // A rota existe, mas os dados vêm do servidor, que nega pela RLS.
     await expect(page.getByRole('link', { name: 'Início' }).first()).toBeVisible();
@@ -60,11 +59,11 @@ test.describe('menu e permissões', () => {
     await simularSupabase(page, 'tecnico');
     await entrar(page);
     const indicador = page.getByTestId('indicador-conexao');
-    await expect(indicador).toHaveText(/online/i);
+    await expect(indicador).toHaveText(/online|sincronizado/i);
     await context.setOffline(true);
     await expect(indicador).toHaveText(/offline/i);
     await context.setOffline(false);
-    await expect(indicador).toHaveText(/online/i);
+    await expect(indicador).toHaveText(/online|sincronizado/i);
   });
 });
 
@@ -72,7 +71,8 @@ test.describe('administração de acessos', () => {
   test('administrador aprova solicitação com obra, área e perfil', async ({ page }) => {
     const chamadas = await simularSupabase(page, 'admin');
     await entrar(page);
-    await page.getByRole('link', { name: 'Acessos' }).first().click();
+    await page.goto('/#/admin/usuarios');
+    await page.getByRole('tab', { name: /Solicitações/ }).click();
     await expect(page.getByText('Joana Campo')).toBeVisible();
     await page.getByRole('button', { name: 'Aprovar' }).click();
     const modal = page.getByRole('dialog');
@@ -92,7 +92,8 @@ test.describe('administração de acessos', () => {
   test('rejeição exige motivo', async ({ page }) => {
     const chamadas = await simularSupabase(page, 'admin');
     await entrar(page);
-    await page.getByRole('link', { name: 'Acessos' }).first().click();
+    await page.goto('/#/admin/usuarios');
+    await page.getByRole('tab', { name: /Solicitações/ }).click();
     await page.getByRole('button', { name: 'Rejeitar' }).click();
     const modal = page.getByRole('dialog');
     await modal.getByRole('button', { name: 'Rejeitar' }).click();

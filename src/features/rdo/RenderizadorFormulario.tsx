@@ -25,6 +25,10 @@ interface Props {
   somenteLeitura?: boolean;
 }
 
+/** Campos exibidos como grupo de botões (rótulo via aria-labelledby, não via htmlFor). */
+const ehGrupo = (c: Campo) => ehAnexo(c.tipo) || c.tipo === 'sim_nao' || c.tipo === 'selecao_multipla' || c.tipo === 'localizacao'
+  || (c.tipo === 'selecao' && (c.opcoes?.length ?? 0) <= 4);
+
 const base = 'block w-full rounded-lg border-0 px-3 py-2.5 text-base sm:text-sm text-slate-900 ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-marinho disabled:bg-slate-50';
 
 function Opcao({ ativo, children, onClick, disabled }: { ativo: boolean; children: ReactNode; onClick: () => void; disabled?: boolean }) {
@@ -187,7 +191,7 @@ export function RenderizadorFormulario({ esquema, dados, aoMudar, arquivos = {},
             <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-marinho-600">{textoI18n(s.titulo, lng)}</legend>
             {visiveis.map((c) => (
               <div key={c.chave} className="space-y-1.5" data-campo={c.chave}>
-                <label id={`campo-${c.chave}-rotulo`} htmlFor={ehAnexo(c.tipo) || c.tipo === 'sim_nao' || c.tipo.startsWith('selecao') ? undefined : `campo-${c.chave}`}
+                <label id={`campo-${c.chave}-rotulo`} htmlFor={ehGrupo(c) ? undefined : `campo-${c.chave}`}
                   className="block text-sm font-medium text-slate-800">
                   {textoI18n(c.rotulo, lng)}{c.obrigatorio && <span className="text-red-600" aria-hidden> *</span>}
                 </label>

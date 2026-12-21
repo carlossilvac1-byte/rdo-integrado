@@ -47,7 +47,10 @@ export default function RdoPainel() {
 
   async function executar() {
     if (!rdo) return;
-    setErro(''); setOcupado(true);
+    setErro('');
+    if (acao === 'consolidar' && pendentes.length > 0 && !texto.trim()) return setErro(t('rdo.justificativaObrigatoria'));
+    if (acao === 'reabrir' && !texto.trim()) return setErro(t('rdo.motivoObrigatorio'));
+    setOcupado(true);
     const r = acao === 'consolidar' ? await supabase.rpc('consolidar_rdo', { p_rdo: rdo.id, p_justificativa: texto.trim() || null })
       : acao === 'fechar' ? await supabase.rpc('fechar_rdo', { p_rdo: rdo.id })
       : await supabase.rpc('reabrir_rdo', { p_rdo: rdo.id, p_motivo: texto.trim() });

@@ -17,8 +17,8 @@ const COR_STATUS: Record<string, [number, number, number]> = {
   aprovado: VERDE, pendente_validacao: [217, 119, 6], em_preenchimento: [51, 78, 104], devolvido: [220, 38, 38], nao_iniciado: SUAVE,
 };
 
-export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: Textos): jsPDF {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: Textos, comprimir = true): jsPDF {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: comprimir });
   const L = 210, A = 297, M = 14, W = L - 2 * M, TOPO = 30, BASE = A - 16;
   let y = TOPO;
 
@@ -37,13 +37,16 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
       [tx.t('rel.status'), `${m.statusTexto}${m.parcial ? ` (${tx.t('rdo.parcial')})` : ''}`],
       [tx.t('rel.versao'), m.versao > 0 ? `v${m.versao}` : '-'],
     ];
-    fonte(9);
-    const altura = 6 + Math.ceil(pares.length / 2) * 10;
+    fonte(10, 'normal');
+    const valores = pares.map(([, v]) => quebrar(v, W / 2 - 8).slice(0, 2));
+    const alturaLinha = (i: number) => 6 + Math.max(valores[i]!.length, valores[i + 1]?.length ?? 1) * 4.3;
+    const linhas = [0, 2].map(alturaLinha);
+    const altura = 5 + linhas.reduce((a, b) => a + b, 0);
     doc.setFillColor(...CINZA); doc.roundedRect(M, y, W, altura, 2, 2, 'F');
-    pares.forEach(([r, v], i) => {
-      const x = M + 4 + (i % 2) * (W / 2), yy = y + 7 + Math.floor(i / 2) * 10;
+    pares.forEach(([r], i) => {
+      const x = M + 4 + (i % 2) * (W / 2), yy = y + 7 + (i >= 2 ? linhas[0]! : 0);
       fonte(7.5, 'bold', SUAVE); doc.text(r.toUpperCase(), x, yy);
-      fonte(10, 'normal'); doc.text(quebrar(v, W / 2 - 8)[0] ?? '', x, yy + 4.5);
+      fonte(10, 'normal'); doc.text(valores[i]!, x, yy + 4.5);
     });
     y += altura + 6;
     if (m.justificativa) {
@@ -113,21 +116,22 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
       for (let k = 0; k < fotos.length; k += 2) {
         const par = fotos.slice(k, k + 2);
         const alturas = par.map((f) => { const im = imagens[f.path]!; return Math.min(larg * (im.h / im.w), 70); });
-        const hLinha = Math.max(...alturas) + 7;
+        const hMax = Math.max(...alturas);
+        const hLinha = hMax + 7;
         garantir(hLinha + 2);
         par.forEach((f, j) => {
           const im = imagens[f.path]!;
           const h = alturas[j]!; const w = Math.min(larg, h * (im.w / im.h));
           const x = M + j * (larg + 6) + (larg - w) / 2;
-          doc.addImage(im.dataUrl, 'JPEG', x, y, w, h, undefined, 'FAST');
+          doc.addImage(im.dataUrl, 'JPEG', x, y + (hMax - h), w, h, undefined, 'FAST');
           nFoto += 1;
           fonte(7.5, 'normal', SUAVE);
-          doc.text(quebrar(`${tx.t('rel.foto')} ${nFoto} - ${f.legenda}`, larg)[0] ?? '', M + j * (larg + 6), y + h + 4);
+          doc.text(quebrar(`${tx.t('rel.foto')} ${nFoto} - ${f.legenda}`, larg)[0] ?? '', M + j * (larg + 6), y + hMax + 4);
         });
         y += hLinha;
       }
       const semImagem = r.fotos.length - fotos.length;
-      if (semImagem > 0) { fonte(8, 'normal', SUAVE); garantir(5); doc.text(tx.t('rel.fotosIndisponiveis', { count: semImagem }), M, y); y += 5; }
+      if (semImagem > 0) { fonte(8, 'normal', SUAVE); y += 2; garantir(5); doc.text(tx.t('rel.fotosIndisponiveis', { count: semImagem }), M, y); y += 5; }
       y += 3;
     });
     y += 2;
@@ -138,16 +142,18 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     if (!m.historico.length) return;
     garantir(20);
     fonte(11, 'bold', MARINHO); doc.text(tx.t('rel.historico'), M, y); y += 5;
-    const cols = [0, 30, 72, 118];
+    const cols = [0, 26, 60, 116];
+    const larguras = [25, 33, 55, W - 116];
     for (const h of m.historico) {
       fonte(8, 'normal');
-      const just = h.justificativa ? quebrar(h.justificativa, W - cols[3]! - 2) : [];
-      const alt = Math.max(1, just.length) * 3.8 + 2;
+      const celulas = [
+        [h.em], quebrar(h.alvo, larguras[1]!), quebrar(`${h.de ? `${h.de} > ` : ''}${h.para}`, larguras[2]!),
+        quebrar(h.justificativa ? `${h.ator}: ${h.justificativa}` : h.ator, larguras[3]!),
+      ];
+      const alt = Math.max(...celulas.map((c) => c.length)) * 3.8 + 2;
       garantir(alt);
-      doc.text(h.em, M + cols[0]!, y);
-      doc.text(quebrar(h.alvo, 40)[0] ?? '', M + cols[1]!, y);
-      doc.text(quebrar(`${h.de ? `${h.de} > ` : ''}${h.para}`, 44)[0] ?? '', M + cols[2]!, y);
-      doc.text(just.length ? [`${h.ator}: ${just[0]}`, ...just.slice(1)] : [h.ator], M + cols[3]!, y);
+      celulas.forEach((c, i) => doc.text(c, M + cols[i]!, y));
+      doc.setDrawColor(241, 245, 249); doc.line(M, y + alt - 2.6, M + W, y + alt - 2.6);
       y += alt;
     }
   };

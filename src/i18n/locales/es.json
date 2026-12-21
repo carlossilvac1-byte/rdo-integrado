@@ -354,7 +354,9 @@
       "consolidar": "RDO consolidado.",
       "fechar": "RDO cerrado.",
       "reabrir": "RDO reabierto. Se conservó la versión anterior."
-    }
+    },
+    "justificativaObrigatoria": "Indique la justificación para consolidar con áreas pendientes.",
+    "motivoObrigatorio": "Indique el motivo de la reapertura."
   },
   "registro": {
     "versaoFormulario": "Versión {{n}} del formulario",
