@@ -1,0 +1,26 @@
+name: Backup semanal do banco
+
+# Cópia adicional ao backup diário do Supabase (plano pago).
+# Gera um dump do schema público e guarda como artefato privado por 30 dias.
+on:
+  schedule:
+    - cron: '17 6 * * 0'   # domingos, 03:17 em Brasília
+  workflow_dispatch:
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    environment: producao
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Dump (schema + dados)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only -f dados.sql
+          tar czf backup-$(date +%Y%m%d).tar.gz schema.sql dados.sql
+      - uses: actions/upload-artifact@v4
+        with: { name: backup-banco, path: 'backup-*.tar.gz', retention-days: 30 }

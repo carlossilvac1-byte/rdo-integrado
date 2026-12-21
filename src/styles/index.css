@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cor-marinho: #20364b;
+  --cor-marinho-2: #334e68;
+  --cor-verde: #16a34a;
+  --cor-fundo: #f1f5f9;
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-fundo font-sans text-slate-900 antialiased; }

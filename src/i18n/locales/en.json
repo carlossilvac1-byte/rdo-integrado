@@ -1,0 +1,113 @@
+{
+  "app": {
+    "nome": "RDO Integrado",
+    "carregando": "Loading…",
+    "salvar": "Save",
+    "cancelar": "Cancel",
+    "confirmar": "Confirm",
+    "voltar": "Back",
+    "sair": "Sign out",
+    "erroGenerico": "Could not complete. Please try again.",
+    "obrigatorio": "Required field",
+    "configuracaoAusente": "The app is not configured: set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.",
+    "atualizacaoDisponivel": "A new version is available.",
+    "atualizar": "Update",
+    "recarregar": "Reload"
+  },
+  "conexao": {
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "auth": {
+    "entrar": "Sign in",
+    "email": "Email",
+    "senha": "Password",
+    "esqueciSenha": "Forgot my password",
+    "criarConta": "Create account",
+    "nome": "Full name",
+    "confirmarSenha": "Confirm password",
+    "cadastrar": "Sign up",
+    "jaTemConta": "I already have an account",
+    "enviarLink": "Send recovery link",
+    "linkEnviado": "If the email is registered, you will receive a link shortly.",
+    "verifiqueEmail": "Sign-up received. Confirm your email using the link we sent, then sign in.",
+    "senhasDiferentes": "Passwords do not match.",
+    "senhaFraca": "Use at least 10 characters, with letters and numbers.",
+    "definirSenha": "Set password",
+    "novaSenha": "New password",
+    "senhaDefinida": "Password set successfully.",
+    "erroCredenciais": "Wrong email or password, or email not yet confirmed.",
+    "linkInvalido": "The link has expired or was already used. Request a new one.",
+    "avisoCadastro": "Signing up does not grant access: after confirming your email, request access to your organization and wait for approval."
+  },
+  "acesso": {
+    "titulo": "Organization access",
+    "explicacao": "Enter the organization code provided by your administrator. Your request will await approval.",
+    "codigoOrg": "Organization code",
+    "mensagem": "Message to the administrator (optional)",
+    "solicitar": "Request access",
+    "solicitado": "Request sent. You will get access once approved.",
+    "seusPedidos": "Your requests",
+    "verificarNovamente": "Check again",
+    "situacao": {
+      "aguardando": "Awaiting approval",
+      "convite_enviado": "Invitation sent",
+      "ativo": "Active",
+      "bloqueado": "Blocked",
+      "rejeitado": "Rejected"
+    }
+  },
+  "menu": {
+    "inicio": "Home",
+    "administracao": "Administration",
+    "acessos": "Access",
+    "configuracoes": "Settings",
+    "organizacao": "Organization"
+  },
+  "inicio": {
+    "ola": "Hello, {{nome}}",
+    "suasOrganizacoes": "Your organizations",
+    "seusVinculos": "Your sites and areas",
+    "todasObras": "All sites",
+    "todasAreas": "All areas",
+    "semVinculos": "No active site assignment.",
+    "permissoes": "{{count}} permissions",
+    "emConstrucao": "Sites, daily reports and reports modules will be released in the next stages."
+  },
+  "config": {
+    "titulo": "Settings",
+    "perfil": "Your profile",
+    "idioma": "Language",
+    "salvo": "Changes saved."
+  },
+  "admin": {
+    "acessos": {
+      "titulo": "Requests and invitations",
+      "aguardando": "Pending",
+      "decididas": "Decided",
+      "convidar": "Invite user",
+      "nenhuma": "No requests in this status.",
+      "aprovar": "Approve",
+      "rejeitar": "Reject",
+      "motivo": "Reason",
+      "motivoObrigatorio": "Enter the reason.",
+      "perfilOperacional": "Site role",
+      "perfilAdmin": "Administrative role",
+      "nenhumPerfilAdmin": "None (operations only)",
+      "obra": "Site",
+      "area": "Area",
+      "todasObras": "All sites",
+      "todasAreas": "All areas",
+      "aprovadoMsg": "Access approved.",
+      "rejeitadoMsg": "Request rejected.",
+      "emailConvidado": "Invitee email",
+      "enviarConvite": "Send invitation",
+      "conviteEnviado": "Invitation sent by email.",
+      "usuarioExistente": "This email already has an account: access will be granted at next sign-in.",
+      "solicitadoEm": "Requested on {{data}}",
+      "aprovarTitulo": "Approve access for {{nome}}",
+      "rejeitarTitulo": "Reject access for {{nome}}",
+      "adicionarVinculo": "Add another site"
+    }
+  }
+}

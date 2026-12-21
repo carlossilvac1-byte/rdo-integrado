@@ -1,0 +1,113 @@
+{
+  "app": {
+    "nome": "RDO Integrado",
+    "carregando": "Cargando…",
+    "salvar": "Guardar",
+    "cancelar": "Cancelar",
+    "confirmar": "Confirmar",
+    "voltar": "Volver",
+    "sair": "Salir",
+    "erroGenerico": "No fue posible completar. Inténtelo de nuevo.",
+    "obrigatorio": "Campo obligatorio",
+    "configuracaoAusente": "La aplicación no está configurada: defina VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.",
+    "atualizacaoDisponivel": "Nueva versión disponible.",
+    "atualizar": "Actualizar",
+    "recarregar": "Recargar"
+  },
+  "conexao": {
+    "online": "En línea",
+    "offline": "Sin conexión"
+  },
+  "auth": {
+    "entrar": "Ingresar",
+    "email": "Correo electrónico",
+    "senha": "Contraseña",
+    "esqueciSenha": "Olvidé mi contraseña",
+    "criarConta": "Crear cuenta",
+    "nome": "Nombre completo",
+    "confirmarSenha": "Confirmar contraseña",
+    "cadastrar": "Registrarse",
+    "jaTemConta": "Ya tengo cuenta",
+    "enviarLink": "Enviar enlace de recuperación",
+    "linkEnviado": "Si el correo está registrado, recibirá un enlace en instantes.",
+    "verifiqueEmail": "Registro recibido. Confirme su correo con el enlace enviado y luego ingrese a la aplicación.",
+    "senhasDiferentes": "Las contraseñas no coinciden.",
+    "senhaFraca": "Use al menos 10 caracteres, con letras y números.",
+    "definirSenha": "Definir contraseña",
+    "novaSenha": "Nueva contraseña",
+    "senhaDefinida": "Contraseña definida con éxito.",
+    "erroCredenciais": "Correo o contraseña incorrectos, o correo aún no confirmado.",
+    "linkInvalido": "El enlace expiró o ya fue usado. Solicite uno nuevo.",
+    "avisoCadastro": "El registro no otorga acceso automático: tras confirmar el correo, solicite acceso a su organización y espere la aprobación."
+  },
+  "acesso": {
+    "titulo": "Acceso a la organización",
+    "explicacao": "Ingrese el código de la organización proporcionado por el administrador. Su pedido quedará pendiente de aprobación.",
+    "codigoOrg": "Código de la organización",
+    "mensagem": "Mensaje al administrador (opcional)",
+    "solicitar": "Solicitar acceso",
+    "solicitado": "Solicitud enviada. Será habilitado tras la aprobación.",
+    "seusPedidos": "Sus solicitudes",
+    "verificarNovamente": "Verificar de nuevo",
+    "situacao": {
+      "aguardando": "Pendiente de aprobación",
+      "convite_enviado": "Invitación enviada",
+      "ativo": "Activo",
+      "bloqueado": "Bloqueado",
+      "rejeitado": "Rechazado"
+    }
+  },
+  "menu": {
+    "inicio": "Inicio",
+    "administracao": "Administración",
+    "acessos": "Accesos",
+    "configuracoes": "Configuración",
+    "organizacao": "Organización"
+  },
+  "inicio": {
+    "ola": "Hola, {{nome}}",
+    "suasOrganizacoes": "Sus organizaciones",
+    "seusVinculos": "Sus obras y áreas",
+    "todasObras": "Todas las obras",
+    "todasAreas": "Todas las áreas",
+    "semVinculos": "Ningún vínculo de obra activo.",
+    "permissoes": "{{count}} permisos",
+    "emConstrucao": "Los módulos de obras, RDO e informes se habilitarán en las próximas etapas."
+  },
+  "config": {
+    "titulo": "Configuración",
+    "perfil": "Su perfil",
+    "idioma": "Idioma",
+    "salvo": "Cambios guardados."
+  },
+  "admin": {
+    "acessos": {
+      "titulo": "Solicitudes e invitaciones",
+      "aguardando": "Pendientes",
+      "decididas": "Resueltas",
+      "convidar": "Invitar usuario",
+      "nenhuma": "Ninguna solicitud en esta situación.",
+      "aprovar": "Aprobar",
+      "rejeitar": "Rechazar",
+      "motivo": "Motivo",
+      "motivoObrigatorio": "Informe el motivo.",
+      "perfilOperacional": "Perfil en la obra",
+      "perfilAdmin": "Perfil administrativo",
+      "nenhumPerfilAdmin": "Ninguno (solo operación)",
+      "obra": "Obra",
+      "area": "Área",
+      "todasObras": "Todas las obras",
+      "todasAreas": "Todas las áreas",
+      "aprovadoMsg": "Acceso aprobado.",
+      "rejeitadoMsg": "Solicitud rechazada.",
+      "emailConvidado": "Correo del invitado",
+      "enviarConvite": "Enviar invitación",
+      "conviteEnviado": "Invitación enviada por correo.",
+      "usuarioExistente": "Este correo ya tiene cuenta: el acceso se habilitará en el próximo ingreso.",
+      "solicitadoEm": "Solicitado el {{data}}",
+      "aprovarTitulo": "Aprobar acceso de {{nome}}",
+      "rejeitarTitulo": "Rechazar acceso de {{nome}}",
+      "adicionarVinculo": "Agregar otra obra"
+    }
+  }
+}

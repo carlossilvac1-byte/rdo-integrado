@@ -1,0 +1,32 @@
+name: Banco e Edge Functions (Supabase)
+
+# Execução MANUAL e com aprovação do ambiente: alterações no banco de
+# produção nunca acontecem sozinhas a cada commit.
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Projeto de destino
+        type: choice
+        options: [desenvolvimento, producao]
+        default: desenvolvimento
+
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Migrations pendentes (somente leitura)
+        run: supabase migration list
+      - name: Aplicar migrations
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Publicar Edge Functions
+        run: supabase functions deploy convidar-usuario --project-ref "$SUPABASE_PROJECT_REF"

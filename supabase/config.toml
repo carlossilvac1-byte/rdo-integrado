@@ -1,0 +1,16 @@
+# Configuração mínima do Supabase CLI. O project_id real é passado no `supabase link`.
+project_id = "rdo-integrado"
+
+[api]
+schemas = ["public"]
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173", "http://localhost:4173"]
+enable_signup = true
+
+[auth.email]
+enable_confirmations = true
+
+[functions.convidar-usuario]
+verify_jwt = true
