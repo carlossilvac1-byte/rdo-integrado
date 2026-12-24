@@ -15,7 +15,7 @@ export default function RecuperarSenha() {
     e.preventDefault();
     setEnviando(true);
     // A resposta é sempre a mesma, exista ou não o e-mail (evita enumeração).
-    await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: urlDoApp() });
+    await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${urlDoApp()}?fluxo=recovery` });
     setEnviando(false);
     setFeito(true);
   }

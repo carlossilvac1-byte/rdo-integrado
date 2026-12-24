@@ -51,7 +51,8 @@ Deno.serve(async (req) => {
   // Envio do e-mail: privilégio de servidor
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false } });
   const { error: erroEnvio } = await admin.auth.admin.inviteUserByEmail(email, {
-    redirectTo: APP_URL ? `${APP_URL}/#/convite` : undefined,
+    // Sem "#" no redirectTo: o Supabase acrescenta #access_token=… e o app lê isso
+    redirectTo: APP_URL ? `${APP_URL.replace(/\/$/, '')}/?fluxo=invite` : undefined,
     data: { idioma },
   });
 
