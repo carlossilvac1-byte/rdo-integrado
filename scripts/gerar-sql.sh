@@ -19,6 +19,10 @@ TXT
 } > supabase/scripts/instalar-banco-completo.sql
 {
   cabecalho "atualização para a v1.0" "Para banco já instalado com a v0.3 (pode ser reexecutado)."
-  for f in supabase/migrations/202612240*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
+  for f in supabase/migrations/2026122400010*.sql supabase/migrations/2026122400020*.sql supabase/migrations/2026122400030*.sql supabase/migrations/2026122400040*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
 } > supabase/scripts/atualizar-v1.0.sql
-wc -c supabase/scripts/instalar-banco-completo.sql supabase/scripts/atualizar-v1.0.sql
+{
+  cabecalho "atualização para a v1.1 (Lista de Construção)" "Para banco já na v1.0 (pode ser reexecutado)."
+  for f in supabase/migrations/2026122400050*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
+} > supabase/scripts/atualizar-v1.1.sql
+wc -c supabase/scripts/*.sql

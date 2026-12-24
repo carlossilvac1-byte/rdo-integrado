@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 1.1.0 — Importação da Lista de Construção (24/12/2026)
+- Torres: importar a planilha .xlsx da Lista de Construção. O app acha a aba e o cabeçalho (mesmo em várias linhas
+  mescladas), reconhece as colunas pelo nome (número, operação, progressiva, UTM X/Y, cota, deflexão, vão a vante,
+  tipo, alturas útil e total, extensão, pé de referência), ignora os "pontos críticos", converte UTM em latitude e
+  longitude pelo fuso escolhido (SIRGAS 2000) e guarda as demais colunas (pernas, fundações, delta H…) com o nome
+  da planilha. Prévia com novas e atualizadas e avisos; colunas ajustáveis quando o layout muda.
+- Reimportar atualiza pelo número da torre, sem duplicar; torres fora da planilha ficam como estão.
+- Exportar as torres da obra para Excel, com todas as colunas importadas.
+- Banco: migration 1500 (dados técnicos das estruturas e RPC `importar_estruturas`); script `atualizar-v1.1.sql`.
+- Leitor de .xlsx próprio (fflate + XML do navegador), sem bibliotecas de planilha com falhas conhecidas.
+
 ## 1.0.0 — Versão final do escopo planejado (24/12/2026)
 - **Fluxos de aprovação configuráveis** (migration 1100): por área, com exceção por obra — aprovação automática,
   simples ou revisão + aprovação (quem revisou não aprova); horário limite de envio com alerta; observação

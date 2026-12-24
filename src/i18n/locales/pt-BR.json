@@ -175,7 +175,7 @@
       }
     },
     "torres": {
-      "importar": "Importar torres",
+      "importar": "Colar lista simples",
       "colar": "Cole da planilha: número; tipo; latitude; longitude (uma por linha)",
       "previa_one": "{{count}} torre pronta para importar",
       "previa_other": "{{count}} torres prontas para importar",
@@ -693,5 +693,44 @@
     "torres": "Torres",
     "ultimosDias": "Últimos {{n}} dias",
     "unidade": "Unidade"
+  },
+  "lista": {
+    "titulo": "Importar Lista de Construção (Excel)",
+    "explica": "Envie a planilha .xlsx: o app acha a aba e as colunas, mostra a prévia e cadastra as torres novas e atualiza as existentes pelo número.",
+    "escolher": "Escolher planilha",
+    "outroArquivo": "Escolher outra planilha",
+    "lendo": "Lendo a planilha…",
+    "aba": "Aba",
+    "fuso": "Fuso UTM das coordenadas",
+    "semFuso": "Não calcular latitude/longitude",
+    "naoAchou": "Não encontrei a tabela de estruturas nesta aba (coluna \"Número das estruturas\" seguida de linhas de torres). Escolha outra aba.",
+    "colunas": "{{n}} colunas reconhecidas · {{extras}} guardadas como dados adicionais — conferir",
+    "colunasExplica": "Ajuste se alguma coluna foi reconhecida errado. As colunas não escolhidas são guardadas com o nome da planilha (pernas, fundações etc.).",
+    "naoImportar": "— guardar como dado adicional —",
+    "resumo": "{{total}} estruturas encontradas: {{novas}} novas e {{atualizadas}} já cadastradas (serão atualizadas).",
+    "maisAvisos": "e mais {{n}} avisos.",
+    "eMais": "e mais {{n}} estruturas.",
+    "importar_one": "Importar {{count}} estrutura",
+    "importar_other": "Importar {{count}} estruturas",
+    "importada": "Lista importada: {{novas}} novas e {{atualizadas}} atualizadas.",
+    "campo": {
+      "numero": "Número",
+      "operacao": "Operação",
+      "progressiva_m": "Progressiva (m)",
+      "utm_e": "UTM X (m)",
+      "utm_n": "UTM Y (m)",
+      "utm_fuso": "Fuso UTM",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "cota_m": "Cota (m)",
+      "deflexao": "Deflexão",
+      "vao_vante_m": "Vão a vante (m)",
+      "tipo": "Tipo",
+      "altura_util_m": "Altura útil (m)",
+      "altura_total_m": "Altura total (m)",
+      "extensao_m": "Extensão (m)",
+      "pe_referencia": "Pé de referência",
+      "coordenadas": "Latitude, longitude"
+    }
   }
 }

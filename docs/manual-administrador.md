@@ -6,7 +6,10 @@ Tudo abaixo é feito pelo próprio app, no menu **Admin** (no computador, **Admi
 
 1. **Projetos e obras** — cadastre o projeto (ex.: LT 500 kV Colinas–Ribeiro Gonçalves C3) e cada lote como obra
    (TN02, TN05, TN07, TN13), com tensão e datas.
-2. **Torres** — em cada obra, cole a lista de torres direto da planilha (uma por linha).
+2. **Torres** — em cada obra, toque em **Importar Lista de Construção (Excel)** e escolha o .xlsx. O app acha a aba e
+   as colunas; confira a prévia e o fuso UTM (23S na LT Colinas–Ribeiro Gonçalves) e importe. Se o layout de outro
+   projeto tiver colunas com nomes diferentes, ajuste em "conferir" antes de importar. Para atualizar a lista
+   (nova revisão), importe de novo: as torres são atualizadas pelo número. **Exportar para Excel** baixa a lista.
 3. **Áreas** — as seis áreas padrão já existem (Engenharia, SSO, Meio Ambiente, Infraestrutura, Qualidade e Logística).
    Renomeie, reordene, desative ou crie novas.
 4. **Central de Usuários** — aprove os pedidos de acesso. Cada pessoa cria a conta no app, informa o código da

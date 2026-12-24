@@ -215,6 +215,15 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
           const serie = T.producao!.filter((p) => !p.excluido_em).map((p) => ({ data: T.rdos!.find((r) => r.id === p.rdo_id)?.data, atividade_id: p.atividade_id, quantidade: Number(p.quantidade) }));
           return json(route, { torres: T.estruturas!.length, atividades, serie });
         }
+        case 'importar_estruturas': {
+          let ins = 0, upd = 0;
+          corpo.p_estruturas.forEach((x: any, i: number) => {
+            const atual = T.estruturas!.find((e) => e.obra_id === corpo.p_obra && e.numero.toUpperCase() === x.numero.toUpperCase());
+            if (atual) { Object.assign(atual, x, { ordem: i + 1 }); upd++; }
+            else { T.estruturas!.push({ id: `e${T.estruturas!.length + 1}`, obra_id: corpo.p_obra, ordem: i + 1, excluido_em: null, ...x }); ins++; }
+          });
+          return json(route, { inseridas: ins, atualizadas: upd, total: ins + upd });
+        }
         case 'pessoas_da_obra': case 'pessoas_da_ocorrencia': return json(route, [{ id: USUARIO, nome: 'Carlos Teste' }]);
         case 'comentar_ocorrencia':
           T.ocorrencia_eventos!.push({ id: T.ocorrencia_eventos!.length + 1, ocorrencia_id: corpo.p_id, tipo: 'comentario', texto: corpo.p_texto, ator_id: USUARIO, em: new Date().toISOString() });

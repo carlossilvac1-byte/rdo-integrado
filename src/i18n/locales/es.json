@@ -175,7 +175,7 @@
       }
     },
     "torres": {
-      "importar": "Importar torres",
+      "importar": "Pegar lista simple",
       "colar": "Pegue de la planilla: número; tipo; latitud; longitud (una por línea)",
       "previa_one": "{{count}} torre lista para importar",
       "previa_other": "{{count}} torres listas para importar",
@@ -693,5 +693,44 @@
     "torres": "Torres",
     "ultimosDias": "Últimos {{n}} días",
     "unidade": "Unidad"
+  },
+  "lista": {
+    "titulo": "Importar Lista de Construcción (Excel)",
+    "explica": "Envíe la planilla .xlsx: la app encuentra la pestaña y las columnas, muestra la vista previa, registra las torres nuevas y actualiza las existentes por número.",
+    "escolher": "Elegir planilla",
+    "outroArquivo": "Elegir otra planilla",
+    "lendo": "Leyendo la planilla…",
+    "aba": "Pestaña",
+    "fuso": "Huso UTM de las coordenadas",
+    "semFuso": "No calcular latitud/longitud",
+    "naoAchou": "No encontré la tabla de estructuras en esta pestaña. Elija otra.",
+    "colunas": "{{n}} columnas reconocidas · {{extras}} guardadas como datos adicionales — revisar",
+    "colunasExplica": "Ajuste si alguna columna se reconoció mal. Las demás se guardan con el nombre de la planilla.",
+    "naoImportar": "— guardar como dato adicional —",
+    "resumo": "{{total}} estructuras: {{novas}} nuevas y {{atualizadas}} ya registradas (se actualizarán).",
+    "maisAvisos": "y {{n}} avisos más.",
+    "eMais": "y {{n}} estructuras más.",
+    "importar_one": "Importar {{count}} estructura",
+    "importar_other": "Importar {{count}} estructuras",
+    "importada": "Lista importada: {{novas}} nuevas y {{atualizadas}} actualizadas.",
+    "campo": {
+      "numero": "Número",
+      "operacao": "Operación",
+      "progressiva_m": "Progresiva (m)",
+      "utm_e": "UTM X (m)",
+      "utm_n": "UTM Y (m)",
+      "utm_fuso": "Huso UTM",
+      "latitude": "Latitud",
+      "longitude": "Longitud",
+      "cota_m": "Cota (m)",
+      "deflexao": "Deflexión",
+      "vao_vante_m": "Vano adelante (m)",
+      "tipo": "Tipo",
+      "altura_util_m": "Altura útil (m)",
+      "altura_total_m": "Altura total (m)",
+      "extensao_m": "Extensión (m)",
+      "pe_referencia": "Pata de referencia",
+      "coordenadas": "Latitud, longitud"
+    }
   }
 }

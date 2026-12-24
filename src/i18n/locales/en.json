@@ -175,7 +175,7 @@
       }
     },
     "torres": {
-      "importar": "Import towers",
+      "importar": "Paste a simple list",
       "colar": "Paste from spreadsheet: number; type; latitude; longitude (one per line)",
       "previa_one": "{{count}} tower ready to import",
       "previa_other": "{{count}} towers ready to import",
@@ -693,5 +693,44 @@
     "torres": "Towers",
     "ultimosDias": "Last {{n}} days",
     "unidade": "Unit"
+  },
+  "lista": {
+    "titulo": "Import Construction List (Excel)",
+    "explica": "Upload the .xlsx: the app finds the sheet and columns, shows a preview, adds new towers and updates existing ones by number.",
+    "escolher": "Choose spreadsheet",
+    "outroArquivo": "Choose another spreadsheet",
+    "lendo": "Reading the spreadsheet…",
+    "aba": "Sheet",
+    "fuso": "UTM zone of the coordinates",
+    "semFuso": "Do not compute latitude/longitude",
+    "naoAchou": "No structure table found in this sheet. Choose another sheet.",
+    "colunas": "{{n}} columns recognized · {{extras}} kept as extra data — review",
+    "colunasExplica": "Adjust any column recognized incorrectly. The others are kept with their sheet names.",
+    "naoImportar": "— keep as extra data —",
+    "resumo": "{{total}} structures: {{novas}} new and {{atualizadas}} existing (will be updated).",
+    "maisAvisos": "and {{n}} more warnings.",
+    "eMais": "and {{n}} more structures.",
+    "importar_one": "Import {{count}} structure",
+    "importar_other": "Import {{count}} structures",
+    "importada": "List imported: {{novas}} new and {{atualizadas}} updated.",
+    "campo": {
+      "numero": "Number",
+      "operacao": "Operation",
+      "progressiva_m": "Chainage (m)",
+      "utm_e": "UTM X (m)",
+      "utm_n": "UTM Y (m)",
+      "utm_fuso": "UTM zone",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "cota_m": "Elevation (m)",
+      "deflexao": "Deflection",
+      "vao_vante_m": "Forward span (m)",
+      "tipo": "Type",
+      "altura_util_m": "Useful height (m)",
+      "altura_total_m": "Total height (m)",
+      "extensao_m": "Extension (m)",
+      "pe_referencia": "Reference leg",
+      "coordenadas": "Latitude, longitude"
+    }
   }
 }

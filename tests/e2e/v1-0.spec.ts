@@ -155,3 +155,30 @@ test.describe('fluxos, indicadores e modelos', () => {
         secoes: { historico: false, assinaturas: true, producao: true } } });
   });
 });
+
+test.describe('lista de construção', () => {
+  test('administrador sobe a planilha, confere a prévia e importa as torres', async ({ page }) => {
+    const chamadas = await simularSupabase(page, 'admin');
+    await entrar(page);
+    await expect(page.getByRole('heading', { name: /Olá/ })).toBeVisible();
+    await page.goto(`/#/admin/obras/${OBRA}/torres`);
+    await page.getByTestId('arquivo-lista').setInputFiles('tests/fixtures/lista-construcao.xlsx');
+    await expect(page.getByLabel('Aba')).toHaveValue('LISTA DE CONSTRUÇÃO 0T');
+    await expect(page.getByLabel('Fuso UTM das coordenadas')).toHaveValue('23S');
+    await expect(page.getByText('8 estruturas encontradas: 8 novas e 0 já cadastradas (serão atualizadas).')).toBeVisible();
+    const previa = page.getByTestId('previa-lista');
+    await expect(previa.locator('tbody tr').first()).toContainText('1/1');
+    await expect(previa.locator('tbody tr').first()).toContainText('S1');
+    await expect(previa.locator('tbody tr').first()).toContainText('-7.2');
+    await page.getByRole('button', { name: 'Importar 8 estruturas' }).click();
+    await expect(page.getByText('Lista importada: 8 novas e 0 atualizadas.')).toBeVisible();
+    const rpc = chamadas.find((c) => c.rota.endsWith('importar_estruturas'))!;
+    expect(rpc.corpo.p_obra).toBe(OBRA);
+    expect(rpc.corpo.p_estruturas).toHaveLength(8);
+    expect(rpc.corpo.p_estruturas[0]).toMatchObject({ numero: '1/1', tipo: 'S1', progressiva_m: 1000.5, vao_vante_m: 450.25, altura_util_m: 40.5, utm_fuso: '23S' });
+    expect(rpc.corpo.p_estruturas[0]).not.toHaveProperty('linha');
+    // Planilha que não é .xlsx
+    await page.getByTestId('arquivo-lista').setInputFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('a;b;c') });
+    await expect(page.getByText(/não é .xlsx/)).toBeVisible();
+  });
+});
