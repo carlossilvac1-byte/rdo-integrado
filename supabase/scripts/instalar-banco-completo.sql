@@ -1,0 +1,2093 @@
+-- =====================================================================
+-- RDO INTEGRADO — instalação completa do banco (migrations 0100 a 1000)
+-- Colar no SQL Editor do Supabase e executar UMA vez num projeto novo.
+-- Gerado a partir de supabase/migrations/ (não editar à mão).
+-- =====================================================================
+
+-- >>> 20261221000100_base_e_estrutura.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0100: utilitários e estrutura multiempresa
+-- Tabelas: organizacoes, empresas, projetos, obras, trechos, municipios,
+--          obra_municipios, estruturas, areas
+-- Regras: UUID gerável no cliente; exclusão lógica (excluido_em);
+--         organizacao_id em toda tabela de cliente, com FK composta que
+--         impede um filho apontar para pai de outra organização.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- Schema privado para funções internas (não exposto pela API)
+create schema if not exists privado;
+revoke all on schema privado from public;
+grant usage on schema privado to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Gatilho padrão de carimbo: atualizado_em e recebido_em sempre do servidor
+-- ---------------------------------------------------------------------
+create or replace function privado.carimbar() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    new.criado_em := coalesce(new.criado_em, now());
+    new.criado_por := coalesce(new.criado_por, auth.uid());
+  else
+    new.criado_em := old.criado_em;          -- imutável
+    new.criado_por := old.criado_por;        -- imutável
+  end if;
+  new.atualizado_em := now();
+  new.recebido_em := clock_timestamp();
+  return new;
+end $$;
+
+-- Macro para colunas padrão (documentação): id, criado_em, criado_por,
+-- atualizado_em, recebido_em, excluido_em
+
+-- ---------------------------------------------------------------------
+-- ORGANIZAÇÕES (tenant)
+-- ---------------------------------------------------------------------
+create table if not exists public.organizacoes (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{2,40}$'),
+  nome text not null check (length(trim(nome)) between 2 and 200),
+  nome_exibicao text,
+  logo_path text,
+  idiomas text[] not null default array['pt-BR','es','en']
+    check (idiomas <@ array['pt-BR','es','en'] and cardinality(idiomas) >= 1),
+  idioma_padrao text not null default 'pt-BR' check (idioma_padrao in ('pt-BR','es','en')),
+  configuracoes jsonb not null default '{}'::jsonb,
+  ativa boolean not null default true,
+  criado_em timestamptz not null default now(),
+  criado_por uuid,
+  atualizado_em timestamptz not null default now(),
+  recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  constraint idioma_padrao_disponivel check (idioma_padrao = any(idiomas))
+);
+comment on column public.organizacoes.slug is 'Código público usado para solicitar acesso (ex.: edp-transmissao).';
+
+-- ---------------------------------------------------------------------
+-- EMPRESAS (concessionárias e construtoras)
+-- ---------------------------------------------------------------------
+create table if not exists public.empresas (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  tipo text not null check (tipo in ('concessionaria','construtora','outra')),
+  razao_social text not null check (length(trim(razao_social)) >= 2),
+  nome_fantasia text,
+  cnpj text check (cnpj is null or cnpj ~ '^\d{14}$'),
+  ativa boolean not null default true,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id)
+);
+create unique index if not exists empresas_cnpj_org on public.empresas(organizacao_id, cnpj) where cnpj is not null and excluido_em is null;
+
+-- ---------------------------------------------------------------------
+-- PROJETOS
+-- ---------------------------------------------------------------------
+create table if not exists public.projetos (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  concessionaria_id uuid,
+  codigo text not null check (length(trim(codigo)) >= 1),
+  nome text not null,
+  tensao_kv numeric(6,1) check (tensao_kv is null or tensao_kv > 0),
+  descricao text,
+  status text not null default 'ativo' check (status in ('ativo','arquivado')),
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  foreign key (concessionaria_id, organizacao_id) references public.empresas(id, organizacao_id)
+);
+create unique index if not exists projetos_codigo_org on public.projetos(organizacao_id, codigo) where excluido_em is null;
+
+-- ---------------------------------------------------------------------
+-- OBRAS (lotes) — unidade do RDO diário
+-- ---------------------------------------------------------------------
+create table if not exists public.obras (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  projeto_id uuid not null,
+  construtora_id uuid,
+  codigo text not null check (length(trim(codigo)) >= 1),
+  nome text not null,
+  tensao_kv numeric(6,1) check (tensao_kv is null or tensao_kv > 0),
+  inicio_previsto date,
+  termino_previsto date,
+  status text not null default 'ativa' check (status in ('ativa','arquivada')),
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  foreign key (projeto_id, organizacao_id) references public.projetos(id, organizacao_id),
+  foreign key (construtora_id, organizacao_id) references public.empresas(id, organizacao_id),
+  constraint obra_datas check (termino_previsto is null or inicio_previsto is null or termino_previsto >= inicio_previsto)
+);
+create unique index if not exists obras_codigo_org on public.obras(organizacao_id, codigo) where excluido_em is null;
+create index if not exists obras_projeto on public.obras(projeto_id);
+
+-- ---------------------------------------------------------------------
+-- TRECHOS
+-- ---------------------------------------------------------------------
+create table if not exists public.trechos (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  nome text not null,
+  km_inicial numeric(9,3),
+  km_final numeric(9,3),
+  ordem int not null default 0,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  foreign key (obra_id, organizacao_id) references public.obras(id, organizacao_id),
+  constraint trecho_km check (km_final is null or km_inicial is null or km_final >= km_inicial)
+);
+create index if not exists trechos_obra on public.trechos(obra_id);
+
+-- ---------------------------------------------------------------------
+-- MUNICÍPIOS (catálogo global IBGE, somente leitura)
+-- ---------------------------------------------------------------------
+create table if not exists public.municipios (
+  id uuid primary key default gen_random_uuid(),
+  codigo_ibge text not null unique check (codigo_ibge ~ '^\d{7}$'),
+  nome text not null,
+  uf char(2) not null
+);
+
+create table if not exists public.obra_municipios (
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  municipio_id uuid not null references public.municipios(id),
+  criado_em timestamptz not null default now(),
+  primary key (obra_id, municipio_id),
+  foreign key (obra_id, organizacao_id) references public.obras(id, organizacao_id)
+);
+
+-- ---------------------------------------------------------------------
+-- ESTRUTURAS (torres)
+-- ---------------------------------------------------------------------
+create table if not exists public.estruturas (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  trecho_id uuid,
+  numero text not null,
+  tipo text,
+  latitude numeric(9,6) check (latitude is null or latitude between -90 and 90),
+  longitude numeric(9,6) check (longitude is null or longitude between -180 and 180),
+  ordem int not null default 0,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  foreign key (obra_id, organizacao_id) references public.obras(id, organizacao_id),
+  foreign key (trecho_id, organizacao_id) references public.trechos(id, organizacao_id)
+);
+create unique index if not exists estruturas_numero_obra on public.estruturas(obra_id, numero) where excluido_em is null;
+
+-- ---------------------------------------------------------------------
+-- ÁREAS (departamentos) — não limitadas às seis iniciais
+-- ---------------------------------------------------------------------
+create table if not exists public.areas (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  chave text not null check (chave ~ '^[a-z][a-z0-9_]{1,40}$'),
+  nome_i18n jsonb not null check (nome_i18n ? 'pt-BR'),
+  descricao_i18n jsonb not null default '{}'::jsonb,
+  icone text not null default 'folder',
+  cor text,
+  ordem int not null default 0,
+  ativa boolean not null default true,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  unique (organizacao_id, chave)
+);
+
+-- ---------------------------------------------------------------------
+-- Preenche organizacao_id a partir do pai quando o cliente não envia
+-- ---------------------------------------------------------------------
+create or replace function privado.herdar_organizacao() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.organizacao_id is null then
+    if tg_table_name = 'obras' then
+      select organizacao_id into new.organizacao_id from projetos where id = new.projeto_id;
+    elsif tg_table_name in ('trechos','estruturas','obra_municipios') then
+      select organizacao_id into new.organizacao_id from obras where id = new.obra_id;
+    end if;
+  end if;
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['obras','trechos','estruturas','obra_municipios'] loop
+    execute format('drop trigger if exists t_herdar_org on public.%I', t);
+    execute format('create trigger t_herdar_org before insert on public.%I for each row execute function privado.herdar_organizacao()', t);
+  end loop;
+  foreach t in array array['organizacoes','empresas','projetos','obras','trechos','estruturas','areas'] loop
+    execute format('drop trigger if exists t_carimbar on public.%I', t);
+    execute format('create trigger t_carimbar before insert or update on public.%I for each row execute function privado.carimbar()', t);
+  end loop;
+end $$;
+
+-- Índices para recebimento incremental por cursor
+create index if not exists obras_recebido on public.obras(organizacao_id, recebido_em);
+create index if not exists trechos_recebido on public.trechos(organizacao_id, recebido_em);
+create index if not exists estruturas_recebido on public.estruturas(organizacao_id, recebido_em);
+create index if not exists areas_recebido on public.areas(organizacao_id, recebido_em);
+
+-- >>> 20261221000200_identidade_e_acesso.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0200: identidade, papéis e vínculos
+-- Tabelas: usuarios, permissoes, perfis_acesso, perfil_permissoes,
+--          membros_organizacao, vinculos_obra, convites, solicitacoes_acesso
+-- Cadastro público NÃO concede acesso: cria apenas usuarios + solicitação.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- USUÁRIOS (perfil de auth.users)
+-- ---------------------------------------------------------------------
+create table if not exists public.usuarios (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null,
+  nome text not null default '',
+  idioma text not null default 'pt-BR' check (idioma in ('pt-BR','es','en')),
+  status_global text not null default 'ativo' check (status_global in ('ativo','bloqueado')),
+  eh_superadmin boolean not null default false,
+  ultimo_acesso_em timestamptz,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create unique index if not exists usuarios_email on public.usuarios(lower(email));
+
+-- ---------------------------------------------------------------------
+-- CATÁLOGO DE PERMISSÕES (fixo, definido pelo sistema)
+-- ---------------------------------------------------------------------
+create table if not exists public.permissoes (
+  chave text primary key check (chave ~ '^[a-z_]+\.[a-z_]+$'),
+  modulo text not null,
+  escopo text not null check (escopo in ('organizacao','obra')),
+  descricao_i18n jsonb not null
+);
+
+insert into public.permissoes (chave, modulo, escopo, descricao_i18n) values
+  ('admin.organizacao','admin','organizacao','{"pt-BR":"Editar dados da organização","es":"Editar datos de la organización","en":"Edit organization settings"}'),
+  ('admin.obras','admin','organizacao','{"pt-BR":"Gerenciar projetos, obras, trechos e torres","es":"Gestionar proyectos, obras, tramos y torres","en":"Manage projects, sites, sections and towers"}'),
+  ('admin.usuarios','admin','organizacao','{"pt-BR":"Gerenciar usuários e acessos","es":"Gestionar usuarios y accesos","en":"Manage users and access"}'),
+  ('admin.areas','admin','organizacao','{"pt-BR":"Gerenciar áreas","es":"Gestionar áreas","en":"Manage areas"}'),
+  ('admin.atividades','admin','organizacao','{"pt-BR":"Gerenciar atividades","es":"Gestionar actividades","en":"Manage activities"}'),
+  ('admin.formularios','admin','organizacao','{"pt-BR":"Construir e publicar formulários","es":"Construir y publicar formularios","en":"Build and publish forms"}'),
+  ('admin.relatorios','admin','organizacao','{"pt-BR":"Configurar modelos de relatório","es":"Configurar plantillas de informe","en":"Configure report templates"}'),
+  ('admin.fluxos','admin','organizacao','{"pt-BR":"Configurar fluxos de aprovação","es":"Configurar flujos de aprobación","en":"Configure approval workflows"}'),
+  ('admin.auditoria','admin','organizacao','{"pt-BR":"Consultar auditoria","es":"Consultar auditoría","en":"View audit log"}'),
+  ('obra.ver','obra','obra','{"pt-BR":"Ver a obra","es":"Ver la obra","en":"View the site"}'),
+  ('dashboard.ver','obra','obra','{"pt-BR":"Ver o dashboard","es":"Ver el panel","en":"View the dashboard"}'),
+  ('registro.ver','registro','obra','{"pt-BR":"Ver registros","es":"Ver registros","en":"View records"}'),
+  ('registro.preencher','registro','obra','{"pt-BR":"Preencher registros","es":"Completar registros","en":"Fill in records"}'),
+  ('registro.revisar','registro','obra','{"pt-BR":"Revisar registros","es":"Revisar registros","en":"Review records"}'),
+  ('registro.aprovar','registro','obra','{"pt-BR":"Aprovar registros","es":"Aprobar registros","en":"Approve records"}'),
+  ('registro.devolver','registro','obra','{"pt-BR":"Devolver registros","es":"Devolver registros","en":"Return records"}'),
+  ('rdo.abrir','rdo','obra','{"pt-BR":"Abrir RDO do dia","es":"Abrir RDO del día","en":"Open daily report"}'),
+  ('rdo.consolidar','rdo','obra','{"pt-BR":"Consolidar RDO Geral","es":"Consolidar RDO General","en":"Consolidate general report"}'),
+  ('rdo.fechar','rdo','obra','{"pt-BR":"Fechar RDO Geral","es":"Cerrar RDO General","en":"Close general report"}'),
+  ('rdo.reabrir','rdo','obra','{"pt-BR":"Reabrir RDO fechado","es":"Reabrir RDO cerrado","en":"Reopen closed report"}'),
+  ('relatorio.gerar','relatorio','obra','{"pt-BR":"Gerar e compartilhar relatórios","es":"Generar y compartir informes","en":"Generate and share reports"}')
+on conflict (chave) do update set modulo = excluded.modulo, escopo = excluded.escopo, descricao_i18n = excluded.descricao_i18n;
+
+-- ---------------------------------------------------------------------
+-- PERFIS DE ACESSO (papéis configuráveis por organização)
+-- ---------------------------------------------------------------------
+create table if not exists public.perfis_acesso (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  chave text not null check (chave ~ '^[a-z][a-z0-9_]{1,40}$'),
+  nome_i18n jsonb not null check (nome_i18n ? 'pt-BR'),
+  descricao_i18n jsonb not null default '{}'::jsonb,
+  sistema boolean not null default false,
+  ativo boolean not null default true,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  unique (organizacao_id, chave)
+);
+
+create table if not exists public.perfil_permissoes (
+  organizacao_id uuid not null,
+  perfil_id uuid not null,
+  permissao_chave text not null references public.permissoes(chave),
+  primary key (perfil_id, permissao_chave),
+  foreign key (perfil_id, organizacao_id) references public.perfis_acesso(id, organizacao_id) on delete cascade
+);
+
+-- ---------------------------------------------------------------------
+-- MEMBROS DA ORGANIZAÇÃO (status do acesso)
+-- ---------------------------------------------------------------------
+create table if not exists public.membros_organizacao (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  usuario_id uuid not null references public.usuarios(id),
+  perfil_org_id uuid,   -- papel de nível organização (permissões admin.*)
+  status text not null check (status in ('aguardando','convite_enviado','ativo','bloqueado','rejeitado')),
+  motivo_status text,
+  aprovado_por uuid references public.usuarios(id),
+  aprovado_em timestamptz,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (organizacao_id, usuario_id),
+  unique (id, organizacao_id),
+  foreign key (perfil_org_id, organizacao_id) references public.perfis_acesso(id, organizacao_id)
+);
+create index if not exists membros_usuario on public.membros_organizacao(usuario_id) where status = 'ativo';
+
+-- ---------------------------------------------------------------------
+-- VÍNCULOS DE OBRA (escopo: obra + área + papel)
+-- obra_id nulo = todas as obras da organização; area_id nulo = todas as áreas
+-- ---------------------------------------------------------------------
+create table if not exists public.vinculos_obra (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  membro_id uuid not null,
+  obra_id uuid,
+  area_id uuid,
+  perfil_id uuid not null,
+  ativo boolean not null default true,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  foreign key (membro_id, organizacao_id) references public.membros_organizacao(id, organizacao_id),
+  foreign key (obra_id, organizacao_id) references public.obras(id, organizacao_id),
+  foreign key (area_id, organizacao_id) references public.areas(id, organizacao_id),
+  foreign key (perfil_id, organizacao_id) references public.perfis_acesso(id, organizacao_id)
+);
+create unique index if not exists vinculos_unicos on public.vinculos_obra
+  (membro_id, coalesce(obra_id, '00000000-0000-0000-0000-000000000000'::uuid),
+   coalesce(area_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where excluido_em is null;
+create index if not exists vinculos_membro on public.vinculos_obra(membro_id) where ativo and excluido_em is null;
+
+-- ---------------------------------------------------------------------
+-- CONVITES
+-- ---------------------------------------------------------------------
+create table if not exists public.convites (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  email text not null check (email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  perfil_org_id uuid,
+  vinculos jsonb not null default '[]'::jsonb,   -- [{obra_id, area_id, perfil_id}]
+  status text not null default 'pendente' check (status in ('pendente','aceito','cancelado','expirado')),
+  expira_em timestamptz not null default now() + interval '7 days',
+  aceito_em timestamptz,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  foreign key (perfil_org_id, organizacao_id) references public.perfis_acesso(id, organizacao_id),
+  constraint vinculos_array check (jsonb_typeof(vinculos) = 'array')
+);
+create unique index if not exists convites_pendentes on public.convites(organizacao_id, lower(email)) where status = 'pendente';
+
+-- ---------------------------------------------------------------------
+-- SOLICITAÇÕES DE ACESSO (cadastro público)
+-- ---------------------------------------------------------------------
+create table if not exists public.solicitacoes_acesso (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null references public.organizacoes(id),
+  usuario_id uuid not null references public.usuarios(id),
+  mensagem text check (mensagem is null or length(mensagem) <= 500),
+  status text not null default 'aguardando' check (status in ('aguardando','aprovada','rejeitada')),
+  decidido_por uuid references public.usuarios(id),
+  decidido_em timestamptz,
+  motivo_decisao text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  unique (organizacao_id, usuario_id)
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['perfis_acesso','membros_organizacao','vinculos_obra','convites'] loop
+    execute format('drop trigger if exists t_carimbar on public.%I', t);
+    execute format('create trigger t_carimbar before insert or update on public.%I for each row execute function privado.carimbar()', t);
+  end loop;
+end $$;
+
+create or replace function privado.tocar_atualizado() returns trigger language plpgsql as $$
+begin new.atualizado_em := now(); return new; end $$;
+drop trigger if exists t_tocar on public.usuarios;
+create trigger t_tocar before update on public.usuarios for each row execute function privado.tocar_atualizado();
+drop trigger if exists t_tocar on public.solicitacoes_acesso;
+create trigger t_tocar before update on public.solicitacoes_acesso for each row execute function privado.tocar_atualizado();
+
+-- ---------------------------------------------------------------------
+-- Novo usuário em auth.users → linha em usuarios (sem nenhum acesso)
+-- ---------------------------------------------------------------------
+create or replace function privado.novo_usuario_auth() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.usuarios (id, email, nome, idioma)
+  values (
+    new.id,
+    new.email,
+    coalesce(left(new.raw_user_meta_data ->> 'nome', 200), ''),
+    case when new.raw_user_meta_data ->> 'idioma' in ('pt-BR','es','en')
+         then new.raw_user_meta_data ->> 'idioma' else 'pt-BR' end
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists t_novo_usuario on auth.users;
+create trigger t_novo_usuario after insert on auth.users for each row execute function privado.novo_usuario_auth();
+
+-- ---------------------------------------------------------------------
+-- Usuário comum só altera nome e idioma do próprio perfil
+-- ---------------------------------------------------------------------
+create or replace function privado.proteger_usuarios() returns trigger
+language plpgsql as $$
+begin
+  if current_setting('rdo.operacao_privilegiada', true) = 'on' then return new; end if;
+  if new.id <> old.id or new.email <> old.email or new.status_global <> old.status_global
+     or new.eh_superadmin <> old.eh_superadmin or new.criado_em <> old.criado_em then
+    raise exception 'Somente nome e idioma podem ser alterados pelo próprio usuário'
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists t_proteger on public.usuarios;
+create trigger t_proteger before update on public.usuarios for each row execute function privado.proteger_usuarios();
+
+-- Perfis de sistema não podem ser renomeados de chave nem desativados
+create or replace function privado.proteger_perfil_sistema() returns trigger
+language plpgsql as $$
+begin
+  if old.sistema and (new.chave <> old.chave or not new.ativo or new.excluido_em is not null or not new.sistema) then
+    raise exception 'Perfil de sistema não pode ser removido, desativado ou ter a chave alterada'
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists t_proteger_sistema on public.perfis_acesso;
+create trigger t_proteger_sistema before update on public.perfis_acesso for each row execute function privado.proteger_perfil_sistema();
+
+-- >>> 20261221000300_funcoes_de_acesso.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0300: funções de acesso e operações de acesso
+-- Funções privado.* são usadas pelas políticas RLS (security definer,
+-- stable). Funções public.* são as RPCs chamadas pelo app; cada uma
+-- confere a permissão no servidor antes de agir.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 1. Funções de decisão de acesso
+-- ---------------------------------------------------------------------
+create or replace function privado.usuario_ativo() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from usuarios where id = auth.uid() and status_global = 'ativo')
+$$;
+
+create or replace function privado.eh_superadmin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from usuarios where id = auth.uid() and status_global = 'ativo' and eh_superadmin)
+$$;
+
+create or replace function privado.membro_ativo(p_org uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select privado.eh_superadmin() or exists (
+    select 1
+      from membros_organizacao m
+      join usuarios u on u.id = m.usuario_id and u.status_global = 'ativo'
+      join organizacoes o on o.id = m.organizacao_id and o.ativa and o.excluido_em is null
+     where m.organizacao_id = p_org and m.usuario_id = auth.uid()
+       and m.status = 'ativo' and m.excluido_em is null)
+$$;
+
+create or replace function privado.pode_org(p_acao text, p_org uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select privado.eh_superadmin() or exists (
+    select 1
+      from membros_organizacao m
+      join usuarios u on u.id = m.usuario_id and u.status_global = 'ativo'
+      join organizacoes o on o.id = m.organizacao_id and o.ativa and o.excluido_em is null
+      join perfis_acesso p on p.id = m.perfil_org_id and p.ativo and p.excluido_em is null
+      join perfil_permissoes pp on pp.perfil_id = p.id and pp.permissao_chave = p_acao
+     where m.organizacao_id = p_org and m.usuario_id = auth.uid()
+       and m.status = 'ativo' and m.excluido_em is null)
+$$;
+
+-- Ação operacional numa obra (e opcionalmente numa área).
+-- Vínculo com obra_id nulo vale para todas as obras; area_id nulo, todas as áreas.
+create or replace function privado.pode(p_acao text, p_obra uuid, p_area uuid default null) returns boolean
+language sql stable security definer set search_path = public as $$
+  select privado.eh_superadmin() or exists (
+    select 1
+      from obras ob
+      join membros_organizacao m on m.organizacao_id = ob.organizacao_id
+      join usuarios u on u.id = m.usuario_id and u.status_global = 'ativo'
+      join organizacoes o on o.id = m.organizacao_id and o.ativa and o.excluido_em is null
+      join vinculos_obra v on v.membro_id = m.id and v.ativo and v.excluido_em is null
+      join perfis_acesso p on p.id = v.perfil_id and p.ativo and p.excluido_em is null
+      join perfil_permissoes pp on pp.perfil_id = p.id and pp.permissao_chave = p_acao
+     where ob.id = p_obra and ob.excluido_em is null
+       and m.usuario_id = auth.uid() and m.status = 'ativo' and m.excluido_em is null
+       and (v.obra_id is null or v.obra_id = p_obra)
+       and (p_area is null or v.area_id is null or v.area_id = p_area))
+$$;
+
+create or replace function privado.ver_obra(p_obra uuid, p_org uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select privado.pode_org('admin.obras', p_org) or privado.pode('obra.ver', p_obra)
+$$;
+
+grant execute on all functions in schema privado to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 2. Ao criar uma organização: papéis padrão e seis áreas iniciais
+-- ---------------------------------------------------------------------
+create or replace function privado.preparar_organizacao() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_perfil uuid;
+begin
+  -- Administrador da organização
+  insert into perfis_acesso (organizacao_id, chave, nome_i18n, sistema)
+  values (new.id, 'admin_org', '{"pt-BR":"Administrador da organização","es":"Administrador de la organización","en":"Organization administrator"}', true)
+  returning id into v_perfil;
+  insert into perfil_permissoes (organizacao_id, perfil_id, permissao_chave)
+  select new.id, v_perfil, chave from permissoes where escopo = 'organizacao';
+
+  -- Gestor de obra
+  insert into perfis_acesso (organizacao_id, chave, nome_i18n, sistema)
+  values (new.id, 'gestor_obra', '{"pt-BR":"Gestor de obra","es":"Gestor de obra","en":"Site manager"}', true)
+  returning id into v_perfil;
+  insert into perfil_permissoes (organizacao_id, perfil_id, permissao_chave)
+  select new.id, v_perfil, unnest(array['obra.ver','dashboard.ver','registro.ver','registro.revisar','registro.aprovar',
+    'registro.devolver','rdo.abrir','rdo.consolidar','rdo.fechar','rdo.reabrir','relatorio.gerar']);
+
+  -- Coordenador de área
+  insert into perfis_acesso (organizacao_id, chave, nome_i18n, sistema)
+  values (new.id, 'coordenador_area', '{"pt-BR":"Coordenador de área","es":"Coordinador de área","en":"Area coordinator"}', true)
+  returning id into v_perfil;
+  insert into perfil_permissoes (organizacao_id, perfil_id, permissao_chave)
+  select new.id, v_perfil, unnest(array['obra.ver','dashboard.ver','registro.ver','registro.preencher','registro.revisar',
+    'registro.aprovar','registro.devolver','relatorio.gerar']);
+
+  -- Técnico de campo
+  insert into perfis_acesso (organizacao_id, chave, nome_i18n, sistema)
+  values (new.id, 'tecnico_campo', '{"pt-BR":"Técnico de campo","es":"Técnico de campo","en":"Field technician"}', true)
+  returning id into v_perfil;
+  insert into perfil_permissoes (organizacao_id, perfil_id, permissao_chave)
+  select new.id, v_perfil, unnest(array['obra.ver','registro.ver','registro.preencher','rdo.abrir']);
+
+  -- Leitor
+  insert into perfis_acesso (organizacao_id, chave, nome_i18n, sistema)
+  values (new.id, 'leitor', '{"pt-BR":"Leitor","es":"Lector","en":"Viewer"}', true)
+  returning id into v_perfil;
+  insert into perfil_permissoes (organizacao_id, perfil_id, permissao_chave)
+  select new.id, v_perfil, unnest(array['obra.ver','dashboard.ver','registro.ver','relatorio.gerar']);
+
+  -- Seis áreas iniciais (editáveis e extensíveis pelo administrador)
+  insert into areas (organizacao_id, chave, nome_i18n, icone, ordem) values
+    (new.id, 'engenharia', '{"pt-BR":"Engenharia","es":"Ingeniería","en":"Engineering"}', 'hard-hat', 1),
+    (new.id, 'sso', '{"pt-BR":"SSO — Segurança e Saúde Ocupacional","es":"SSO — Seguridad y Salud Ocupacional","en":"OHS — Occupational Health and Safety"}', 'shield-check', 2),
+    (new.id, 'meio_ambiente', '{"pt-BR":"Meio Ambiente","es":"Medio Ambiente","en":"Environment"}', 'leaf', 3),
+    (new.id, 'infraestrutura', '{"pt-BR":"Infraestrutura","es":"Infraestructura","en":"Infrastructure"}', 'building-2', 4),
+    (new.id, 'qualidade', '{"pt-BR":"Qualidade","es":"Calidad","en":"Quality"}', 'badge-check', 5),
+    (new.id, 'logistica', '{"pt-BR":"Logística","es":"Logística","en":"Logistics"}', 'truck', 6);
+  return new;
+end $$;
+drop trigger if exists t_preparar on public.organizacoes;
+create trigger t_preparar after insert on public.organizacoes for each row execute function privado.preparar_organizacao();
+
+-- ---------------------------------------------------------------------
+-- 3. Validação de vínculos recebidos em JSON
+-- ---------------------------------------------------------------------
+create or replace function privado.validar_vinculos(p_org uuid, p_vinculos jsonb) returns void
+language plpgsql stable security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if p_vinculos is null or jsonb_typeof(p_vinculos) <> 'array' then
+    raise exception 'Vínculos devem ser uma lista' using errcode = '22023';
+  end if;
+  for v in select * from jsonb_array_elements(p_vinculos) loop
+    if not (v ? 'perfil_id') or not exists (
+      select 1 from perfis_acesso where id = (v->>'perfil_id')::uuid and organizacao_id = p_org and ativo and excluido_em is null) then
+      raise exception 'Perfil inválido para esta organização' using errcode = '22023';
+    end if;
+    if v->>'obra_id' is not null and not exists (
+      select 1 from obras where id = (v->>'obra_id')::uuid and organizacao_id = p_org and excluido_em is null) then
+      raise exception 'Obra inválida para esta organização' using errcode = '22023';
+    end if;
+    if v->>'area_id' is not null and not exists (
+      select 1 from areas where id = (v->>'area_id')::uuid and organizacao_id = p_org and excluido_em is null) then
+      raise exception 'Área inválida para esta organização' using errcode = '22023';
+    end if;
+  end loop;
+end $$;
+
+create or replace function privado.gravar_vinculos(p_org uuid, p_membro uuid, p_vinculos jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into vinculos_obra (organizacao_id, membro_id, obra_id, area_id, perfil_id)
+  select p_org, p_membro, nullif(v->>'obra_id','')::uuid, nullif(v->>'area_id','')::uuid, (v->>'perfil_id')::uuid
+    from jsonb_array_elements(p_vinculos) v
+  on conflict do nothing;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4. RPCs
+-- ---------------------------------------------------------------------
+
+-- 4.1 Superadmin cria organização
+create or replace function public.criar_organizacao(p_slug text, p_nome text, p_idioma text default 'pt-BR')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not privado.eh_superadmin() then
+    raise exception 'Somente o administrador da plataforma cria organizações' using errcode = '42501';
+  end if;
+  insert into organizacoes (slug, nome, nome_exibicao, idioma_padrao)
+  values (lower(trim(p_slug)), trim(p_nome), trim(p_nome), p_idioma)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- 4.2 Usuário cadastrado pede acesso a uma organização pelo código
+create or replace function public.solicitar_acesso(p_slug text, p_mensagem text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_org uuid; v_membro membros_organizacao; v_id uuid;
+begin
+  if auth.uid() is null or not privado.usuario_ativo() then
+    raise exception 'Sessão inválida' using errcode = '42501';
+  end if;
+  select id into v_org from organizacoes where slug = lower(trim(p_slug)) and ativa and excluido_em is null;
+  if v_org is null then
+    raise exception 'Código de organização não encontrado' using errcode = 'P0002';
+  end if;
+  select * into v_membro from membros_organizacao where organizacao_id = v_org and usuario_id = auth.uid();
+  if found and v_membro.status in ('ativo','bloqueado','rejeitado') then
+    raise exception 'Já existe um vínculo com esta organização (situação: %)', v_membro.status using errcode = '23505';
+  end if;
+  insert into membros_organizacao (organizacao_id, usuario_id, status)
+  values (v_org, auth.uid(), 'aguardando')
+  on conflict (organizacao_id, usuario_id) do nothing;
+  insert into solicitacoes_acesso (organizacao_id, usuario_id, mensagem)
+  values (v_org, auth.uid(), left(p_mensagem, 500))
+  on conflict (organizacao_id, usuario_id) do update set mensagem = excluded.mensagem, atualizado_em = now()
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- 4.3 Administrador aprova ou rejeita uma solicitação
+create or replace function public.decidir_solicitacao(
+  p_solicitacao uuid, p_aprovar boolean, p_motivo text default null,
+  p_perfil_org uuid default null, p_vinculos jsonb default '[]'::jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare s solicitacoes_acesso; v_membro uuid;
+begin
+  select * into s from solicitacoes_acesso where id = p_solicitacao for update;
+  if not found then raise exception 'Solicitação não encontrada' using errcode = 'P0002'; end if;
+  if not privado.pode_org('admin.usuarios', s.organizacao_id) then
+    raise exception 'Sem permissão para decidir acessos' using errcode = '42501';
+  end if;
+  if s.status <> 'aguardando' then
+    raise exception 'Solicitação já decidida' using errcode = '23505';
+  end if;
+
+  if p_aprovar then
+    if p_vinculos is null or jsonb_array_length(p_vinculos) = 0 then
+      raise exception 'Informe ao menos uma obra e um perfil para aprovar' using errcode = '22023';
+    end if;
+    perform privado.validar_vinculos(s.organizacao_id, p_vinculos);
+    if p_perfil_org is not null and not exists (select 1 from perfis_acesso where id = p_perfil_org and organizacao_id = s.organizacao_id) then
+      raise exception 'Perfil inválido para esta organização' using errcode = '22023';
+    end if;
+    update membros_organizacao
+       set status = 'ativo', perfil_org_id = p_perfil_org, aprovado_por = auth.uid(), aprovado_em = now(), motivo_status = null
+     where organizacao_id = s.organizacao_id and usuario_id = s.usuario_id
+     returning id into v_membro;
+    perform privado.gravar_vinculos(s.organizacao_id, v_membro, p_vinculos);
+    update solicitacoes_acesso set status = 'aprovada', decidido_por = auth.uid(), decidido_em = now() where id = s.id;
+  else
+    if coalesce(trim(p_motivo), '') = '' then
+      raise exception 'Informe o motivo da rejeição' using errcode = '22023';
+    end if;
+    update membros_organizacao set status = 'rejeitado', motivo_status = p_motivo
+     where organizacao_id = s.organizacao_id and usuario_id = s.usuario_id;
+    update solicitacoes_acesso set status = 'rejeitada', decidido_por = auth.uid(), decidido_em = now(), motivo_decisao = p_motivo where id = s.id;
+  end if;
+end $$;
+
+-- 4.4 Administrador registra um convite (o e-mail é enviado pela Edge Function)
+create or replace function public.registrar_convite(
+  p_org uuid, p_email text, p_perfil_org uuid default null, p_vinculos jsonb default '[]'::jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not privado.pode_org('admin.usuarios', p_org) then
+    raise exception 'Sem permissão para convidar' using errcode = '42501';
+  end if;
+  if p_vinculos is null or jsonb_array_length(p_vinculos) = 0 then
+    raise exception 'Informe ao menos uma obra e um perfil' using errcode = '22023';
+  end if;
+  perform privado.validar_vinculos(p_org, p_vinculos);
+  if p_perfil_org is not null and not exists (select 1 from perfis_acesso where id = p_perfil_org and organizacao_id = p_org) then
+    raise exception 'Perfil inválido para esta organização' using errcode = '22023';
+  end if;
+  if exists (select 1 from membros_organizacao m join usuarios u on u.id = m.usuario_id
+              where m.organizacao_id = p_org and lower(u.email) = lower(trim(p_email)) and m.status = 'ativo') then
+    raise exception 'Usuário já está ativo nesta organização' using errcode = '23505';
+  end if;
+  update convites set status = 'cancelado'
+   where organizacao_id = p_org and lower(email) = lower(trim(p_email)) and status = 'pendente';
+  insert into convites (organizacao_id, email, perfil_org_id, vinculos)
+  values (p_org, lower(trim(p_email)), p_perfil_org, p_vinculos)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- 4.5 No login, o usuário aceita convites pendentes do seu e-mail confirmado
+create or replace function public.aceitar_convites() returns int
+language plpgsql security definer set search_path = public as $$
+declare c convites; v_email text; v_membro uuid; n int := 0;
+begin
+  if auth.uid() is null or not privado.usuario_ativo() then return 0; end if;
+  select email into v_email from auth.users where id = auth.uid() and email_confirmed_at is not null;
+  if v_email is null then return 0; end if;
+
+  for c in select * from convites
+            where lower(email) = lower(v_email) and status = 'pendente' and expira_em > now()
+            for update loop
+    insert into membros_organizacao (organizacao_id, usuario_id, perfil_org_id, status, aprovado_por, aprovado_em)
+    values (c.organizacao_id, auth.uid(), c.perfil_org_id, 'ativo', c.criado_por, now())
+    on conflict (organizacao_id, usuario_id) do update
+      set status = case when membros_organizacao.status = 'bloqueado' then 'bloqueado' else 'ativo' end,
+          perfil_org_id = coalesce(excluded.perfil_org_id, membros_organizacao.perfil_org_id),
+          aprovado_por = excluded.aprovado_por, aprovado_em = now()
+    returning id into v_membro;
+    perform privado.gravar_vinculos(c.organizacao_id, v_membro, c.vinculos);
+    update convites set status = 'aceito', aceito_em = now() where id = c.id;
+    update solicitacoes_acesso set status = 'aprovada', decidido_por = c.criado_por, decidido_em = now()
+     where organizacao_id = c.organizacao_id and usuario_id = auth.uid() and status = 'aguardando';
+    n := n + 1;
+  end loop;
+  update convites set status = 'expirado' where status = 'pendente' and expira_em <= now() and lower(email) = lower(v_email);
+  return n;
+end $$;
+
+-- 4.6 Administrador bloqueia ou reativa um membro
+create or replace function public.definir_status_membro(p_membro uuid, p_status text, p_motivo text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare m membros_organizacao;
+begin
+  select * into m from membros_organizacao where id = p_membro for update;
+  if not found then raise exception 'Membro não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode_org('admin.usuarios', m.organizacao_id) then
+    raise exception 'Sem permissão' using errcode = '42501';
+  end if;
+  if m.usuario_id = auth.uid() then
+    raise exception 'Você não pode alterar o próprio acesso' using errcode = '42501';
+  end if;
+  if p_status not in ('ativo','bloqueado') then
+    raise exception 'Situação inválida' using errcode = '22023';
+  end if;
+  if p_status = 'bloqueado' and coalesce(trim(p_motivo), '') = '' then
+    raise exception 'Informe o motivo do bloqueio' using errcode = '22023';
+  end if;
+  if p_status = 'ativo' and not exists (select 1 from vinculos_obra where membro_id = m.id and ativo and excluido_em is null) then
+    raise exception 'Defina ao menos um vínculo de obra antes de ativar' using errcode = '22023';
+  end if;
+  update membros_organizacao set status = p_status, motivo_status = p_motivo where id = m.id;
+
+  -- Bloqueio encerra as sessões se o usuário não tiver outra organização ativa
+  if p_status = 'bloqueado' and not exists (
+       select 1 from membros_organizacao where usuario_id = m.usuario_id and status = 'ativo' and id <> m.id) then
+    delete from auth.sessions where user_id = m.usuario_id;
+  end if;
+end $$;
+
+-- 4.7 Contexto do usuário logado (para montar menu e telas; não é segurança)
+create or replace function public.meu_contexto() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'usuario', (select jsonb_build_object('id', u.id, 'email', u.email, 'nome', u.nome, 'idioma', u.idioma,
+                 'superadmin', u.eh_superadmin, 'status', u.status_global) from usuarios u where u.id = auth.uid()),
+    'organizacoes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', o.id, 'slug', o.slug, 'nome', coalesce(o.nome_exibicao, o.nome), 'logo_path', o.logo_path,
+        'idiomas', o.idiomas, 'status', m.status,
+        'permissoes', coalesce((select jsonb_agg(pp.permissao_chave order by pp.permissao_chave)
+                                 from perfil_permissoes pp join perfis_acesso p on p.id = pp.perfil_id and p.ativo
+                                where pp.perfil_id = m.perfil_org_id and m.status = 'ativo'), '[]'::jsonb)
+      ) order by o.nome)
+      from membros_organizacao m join organizacoes o on o.id = m.organizacao_id and o.ativa and o.excluido_em is null
+      where m.usuario_id = auth.uid() and m.excluido_em is null), '[]'::jsonb),
+    'vinculos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'organizacao_id', v.organizacao_id, 'obra_id', v.obra_id, 'area_id', v.area_id,
+        'permissoes', (select jsonb_agg(pp.permissao_chave order by pp.permissao_chave) from perfil_permissoes pp where pp.perfil_id = v.perfil_id)))
+      from vinculos_obra v
+      join membros_organizacao m on m.id = v.membro_id and m.usuario_id = auth.uid() and m.status = 'ativo'
+      join perfis_acesso p on p.id = v.perfil_id and p.ativo
+      where v.ativo and v.excluido_em is null), '[]'::jsonb)
+  )
+$$;
+
+-- 4.8 Registro de último acesso
+create or replace function public.registrar_acesso() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('rdo.operacao_privilegiada', 'on', true);
+  update usuarios set ultimo_acesso_em = now() where id = auth.uid();
+  perform set_config('rdo.operacao_privilegiada', 'off', true);
+end $$;
+
+revoke execute on function public.criar_organizacao(text, text, text), public.solicitar_acesso(text, text),
+  public.decidir_solicitacao(uuid, boolean, text, uuid, jsonb), public.registrar_convite(uuid, text, uuid, jsonb),
+  public.aceitar_convites(), public.definir_status_membro(uuid, text, text), public.meu_contexto(),
+  public.registrar_acesso() from public, anon;
+grant execute on function public.criar_organizacao(text, text, text), public.solicitar_acesso(text, text),
+  public.decidir_solicitacao(uuid, boolean, text, uuid, jsonb), public.registrar_convite(uuid, text, uuid, jsonb),
+  public.aceitar_convites(), public.definir_status_membro(uuid, text, text), public.meu_contexto(),
+  public.registrar_acesso() to authenticated;
+
+-- >>> 20261221000400_rls.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0400: Row Level Security
+-- Princípios:
+--  * RLS ligada em TODAS as tabelas do schema public.
+--  * anon não acessa nada.
+--  * Nenhuma política de DELETE: exclusão é lógica (excluido_em).
+--  * Status de acesso só muda pelas RPCs (sem INSERT/UPDATE direto em
+--    membros_organizacao e solicitacoes_acesso).
+-- =====================================================================
+
+do $$
+declare t text;
+begin
+  for t in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, public', t);
+    execute format('grant select on public.%I to authenticated', t);
+  end loop;
+end $$;
+
+-- Escrita concedida só onde há política correspondente
+grant insert, update on public.organizacoes, public.empresas, public.projetos, public.obras, public.trechos,
+  public.estruturas, public.areas, public.perfis_acesso, public.vinculos_obra to authenticated;
+grant insert, delete on public.obra_municipios, public.perfil_permissoes to authenticated;
+grant update (nome, idioma) on public.usuarios to authenticated;
+grant all on all tables in schema public to service_role;
+
+-- Remove políticas antigas desta migration (idempotência)
+do $$
+declare r record;
+begin
+  for r in select policyname, tablename from pg_policies where schemaname = 'public' and policyname like 'rdo_%' loop
+    execute format('drop policy %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
+-- ORGANIZAÇÕES ----------------------------------------------------------
+create policy rdo_org_sel on public.organizacoes for select to authenticated
+  using (privado.membro_ativo(id));
+create policy rdo_org_ins on public.organizacoes for insert to authenticated
+  with check (privado.eh_superadmin());
+create policy rdo_org_upd on public.organizacoes for update to authenticated
+  using (privado.pode_org('admin.organizacao', id))
+  with check (privado.pode_org('admin.organizacao', id));
+
+-- EMPRESAS / PROJETOS ---------------------------------------------------
+create policy rdo_emp_sel on public.empresas for select to authenticated
+  using (privado.membro_ativo(organizacao_id));
+create policy rdo_emp_ins on public.empresas for insert to authenticated
+  with check (privado.pode_org('admin.obras', organizacao_id));
+create policy rdo_emp_upd on public.empresas for update to authenticated
+  using (privado.pode_org('admin.obras', organizacao_id)) with check (privado.pode_org('admin.obras', organizacao_id));
+
+create policy rdo_proj_sel on public.projetos for select to authenticated
+  using (privado.membro_ativo(organizacao_id));
+create policy rdo_proj_ins on public.projetos for insert to authenticated
+  with check (privado.pode_org('admin.obras', organizacao_id));
+create policy rdo_proj_upd on public.projetos for update to authenticated
+  using (privado.pode_org('admin.obras', organizacao_id)) with check (privado.pode_org('admin.obras', organizacao_id));
+
+-- OBRAS: vê quem administra obras ou tem vínculo com a obra ---------------
+create policy rdo_obra_sel on public.obras for select to authenticated
+  using (privado.ver_obra(id, organizacao_id));
+create policy rdo_obra_ins on public.obras for insert to authenticated
+  with check (privado.pode_org('admin.obras', organizacao_id));
+create policy rdo_obra_upd on public.obras for update to authenticated
+  using (privado.pode_org('admin.obras', organizacao_id)) with check (privado.pode_org('admin.obras', organizacao_id));
+
+-- TRECHOS / ESTRUTURAS / MUNICÍPIOS DA OBRA --------------------------------
+create policy rdo_trecho_sel on public.trechos for select to authenticated
+  using (privado.ver_obra(obra_id, organizacao_id));
+create policy rdo_trecho_ins on public.trechos for insert to authenticated
+  with check (privado.pode_org('admin.obras', organizacao_id));
+create policy rdo_trecho_upd on public.trechos for update to authenticated
+  using (privado.pode_org('admin.obras', organizacao_id)) with check (privado.pode_org('admin.obras', organizacao_id));
+
+create policy rdo_estr_sel on public.estruturas for select to authenticated
+  using (privado.ver_obra(obra_id, organizacao_id));
+create policy rdo_estr_ins on public.estruturas for insert to authenticated
+  with check (privado.pode_org('admin.obras', organizacao_id));
+create policy rdo_estr_upd on public.estruturas for update to authenticated
+  using (privado.pode_org('admin.obras', organizacao_id)) with check (privado.pode_org('admin.obras', organizacao_id));
+
+create policy rdo_om_sel on public.obra_municipios for select to authenticated
+  using (privado.ver_obra(obra_id, organizacao_id));
+create policy rdo_om_ins on public.obra_municipios for insert to authenticated
+  with check (privado.pode_org('admin.obras', organizacao_id));
+create policy rdo_om_del on public.obra_municipios for delete to authenticated
+  using (privado.pode_org('admin.obras', organizacao_id));  -- tabela de associação, sem histórico próprio
+
+create policy rdo_mun_sel on public.municipios for select to authenticated using (true);
+
+-- ÁREAS -------------------------------------------------------------------
+create policy rdo_area_sel on public.areas for select to authenticated
+  using (privado.membro_ativo(organizacao_id));
+create policy rdo_area_ins on public.areas for insert to authenticated
+  with check (privado.pode_org('admin.areas', organizacao_id));
+create policy rdo_area_upd on public.areas for update to authenticated
+  using (privado.pode_org('admin.areas', organizacao_id)) with check (privado.pode_org('admin.areas', organizacao_id));
+
+-- USUÁRIOS: o próprio, ou administradores de uma organização em comum -------
+create policy rdo_usu_sel on public.usuarios for select to authenticated
+  using (id = auth.uid() or privado.eh_superadmin() or exists (
+    select 1 from public.membros_organizacao m
+     where m.usuario_id = usuarios.id and privado.pode_org('admin.usuarios', m.organizacao_id)));
+create policy rdo_usu_upd on public.usuarios for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+-- PERMISSÕES (catálogo) -----------------------------------------------------
+create policy rdo_perm_sel on public.permissoes for select to authenticated using (true);
+
+-- PERFIS ----------------------------------------------------------------------
+create policy rdo_perfil_sel on public.perfis_acesso for select to authenticated
+  using (privado.membro_ativo(organizacao_id));
+create policy rdo_perfil_ins on public.perfis_acesso for insert to authenticated
+  with check (privado.pode_org('admin.usuarios', organizacao_id) and not sistema);
+create policy rdo_perfil_upd on public.perfis_acesso for update to authenticated
+  using (privado.pode_org('admin.usuarios', organizacao_id)) with check (privado.pode_org('admin.usuarios', organizacao_id));
+
+create policy rdo_pp_sel on public.perfil_permissoes for select to authenticated
+  using (privado.membro_ativo(organizacao_id));
+create policy rdo_pp_ins on public.perfil_permissoes for insert to authenticated
+  with check (privado.pode_org('admin.usuarios', organizacao_id));
+create policy rdo_pp_del on public.perfil_permissoes for delete to authenticated
+  using (privado.pode_org('admin.usuarios', organizacao_id));  -- associação; mudanças ficam na auditoria
+
+-- MEMBROS: leitura do próprio vínculo ou pelo administrador; escrita só por RPC
+create policy rdo_mem_sel on public.membros_organizacao for select to authenticated
+  using (usuario_id = auth.uid() or privado.pode_org('admin.usuarios', organizacao_id));
+
+-- VÍNCULOS ---------------------------------------------------------------------
+create policy rdo_vin_sel on public.vinculos_obra for select to authenticated
+  using (privado.pode_org('admin.usuarios', organizacao_id) or exists (
+    select 1 from public.membros_organizacao m where m.id = vinculos_obra.membro_id and m.usuario_id = auth.uid()));
+create policy rdo_vin_ins on public.vinculos_obra for insert to authenticated
+  with check (privado.pode_org('admin.usuarios', organizacao_id));
+create policy rdo_vin_upd on public.vinculos_obra for update to authenticated
+  using (privado.pode_org('admin.usuarios', organizacao_id)) with check (privado.pode_org('admin.usuarios', organizacao_id));
+
+-- CONVITES e SOLICITAÇÕES ---------------------------------------------------------
+create policy rdo_conv_sel on public.convites for select to authenticated
+  using (privado.pode_org('admin.usuarios', organizacao_id));
+create policy rdo_sol_sel on public.solicitacoes_acesso for select to authenticated
+  using (usuario_id = auth.uid() or privado.pode_org('admin.usuarios', organizacao_id));
+
+-- >>> 20261221000500_auditoria_e_storage.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0500: auditoria e Storage
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- AUDITORIA: gatilho genérico; somente leitura para quem tem admin.auditoria
+-- ---------------------------------------------------------------------
+create table if not exists public.auditoria (
+  id bigint generated always as identity primary key,
+  organizacao_id uuid,
+  tabela text not null,
+  registro_id text not null,
+  acao text not null check (acao in ('INSERT','UPDATE','DELETE')),
+  antes jsonb,
+  depois jsonb,
+  alterados text[],
+  ator_id uuid,
+  em timestamptz not null default now()
+);
+create index if not exists auditoria_org_em on public.auditoria(organizacao_id, em desc);
+create index if not exists auditoria_registro on public.auditoria(tabela, registro_id);
+
+alter table public.auditoria enable row level security;
+revoke all on public.auditoria from anon, public;
+grant select on public.auditoria to authenticated;
+grant all on public.auditoria to service_role;
+drop policy if exists rdo_aud_sel on public.auditoria;
+create policy rdo_aud_sel on public.auditoria for select to authenticated
+  using (organizacao_id is not null and privado.pode_org('admin.auditoria', organizacao_id));
+
+create or replace function privado.auditar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_antes jsonb := case when tg_op in ('UPDATE','DELETE') then to_jsonb(old) end;
+  v_depois jsonb := case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) end;
+  v_reg jsonb := coalesce(v_depois, v_antes);
+  v_alterados text[];
+begin
+  if tg_op = 'UPDATE' then
+    select array_agg(k) into v_alterados
+      from jsonb_object_keys(v_depois) k
+     where k not in ('atualizado_em','recebido_em') and v_depois -> k is distinct from v_antes -> k;
+    if v_alterados is null then return new; end if;   -- nada relevante mudou
+  end if;
+  insert into auditoria (organizacao_id, tabela, registro_id, acao, antes, depois, alterados, ator_id)
+  values (
+    case when tg_table_name = 'organizacoes' then (v_reg->>'id')::uuid else (v_reg->>'organizacao_id')::uuid end,
+    tg_table_name,
+    coalesce(v_reg->>'id', v_reg->>'perfil_id', v_reg->>'obra_id'),
+    tg_op, v_antes, v_depois, v_alterados, auth.uid());
+  return coalesce(new, old);
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['organizacoes','empresas','projetos','obras','trechos','estruturas','areas',
+                           'perfis_acesso','perfil_permissoes','membros_organizacao','vinculos_obra',
+                           'convites','solicitacoes_acesso','obra_municipios'] loop
+    execute format('drop trigger if exists t_auditar on public.%I', t);
+    execute format('create trigger t_auditar after insert or update or delete on public.%I for each row execute function privado.auditar()', t);
+  end loop;
+end $$;
+
+-- Alterações no perfil do próprio usuário também ficam registradas
+drop trigger if exists t_auditar on public.usuarios;
+create trigger t_auditar after update on public.usuarios for each row execute function privado.auditar();
+
+-- ---------------------------------------------------------------------
+-- STORAGE: bucket privado "evidencias"
+-- Caminho: org/<organizacao_id>/obra/<obra_id>/<...>/arquivo
+-- Ids comparados como TEXTO (sem ::uuid) para não quebrar outros caminhos.
+-- Nesta etapa: leitura por quem vê a obra; gravação por quem preenche
+-- registros na obra. Logos ficam em org/<organizacao_id>/marca/.
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('evidencias', 'evidencias', false, 15728640,
+        array['image/jpeg','image/png','image/webp','application/pdf'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create or replace function privado.storage_pode(p_nome text, p_acao text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case
+    when split_part(p_nome, '/', 1) <> 'org' then false
+    when split_part(p_nome, '/', 3) = 'marca' then
+      case when p_acao = 'ler' then exists (select 1 from organizacoes o where o.id::text = split_part(p_nome, '/', 2) and privado.membro_ativo(o.id))
+           else exists (select 1 from organizacoes o where o.id::text = split_part(p_nome, '/', 2) and privado.pode_org('admin.organizacao', o.id)) end
+    when split_part(p_nome, '/', 3) = 'obra' then exists (
+      select 1 from obras ob
+       where ob.organizacao_id::text = split_part(p_nome, '/', 2)
+         and ob.id::text = split_part(p_nome, '/', 4)
+         and case when p_acao = 'ler' then privado.ver_obra(ob.id, ob.organizacao_id)
+                  else privado.pode('registro.preencher', ob.id) end)
+    else false end
+$$;
+grant execute on function privado.storage_pode(text, text) to authenticated;
+
+drop policy if exists rdo_evid_sel on storage.objects;
+drop policy if exists rdo_evid_ins on storage.objects;
+create policy rdo_evid_sel on storage.objects for select to authenticated
+  using (bucket_id = 'evidencias' and privado.storage_pode(name, 'ler'));
+create policy rdo_evid_ins on storage.objects for insert to authenticated
+  with check (bucket_id = 'evidencias' and privado.storage_pode(name, 'gravar'));
+-- Sem UPDATE/DELETE: evidência enviada não é sobrescrita nem apagada pelo app.
+
+-- >>> 20261221000600_formularios.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0600: formulários configuráveis e versionados
+-- * formularios.rascunho  = esquema em edição (livre)
+-- * formulario_versoes    = esquemas publicados, IMUTÁVEIS
+-- * privado.validar_esquema  confere o esquema antes de publicar
+-- * privado.validar_dados    confere os dados de um registro contra a versão
+-- =====================================================================
+
+create table if not exists public.formularios (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  area_id uuid not null,
+  chave text not null check (chave ~ '^[a-z][a-z0-9_]{1,60}$'),
+  nome_i18n jsonb not null check (nome_i18n ? 'pt-BR'),
+  descricao_i18n jsonb not null default '{}'::jsonb,
+  rascunho jsonb not null default '{"secoes":[]}'::jsonb,
+  versao_publicada_id uuid,
+  ordem int not null default 0,
+  ativo boolean not null default true,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  unique (organizacao_id, chave),
+  foreign key (area_id, organizacao_id) references public.areas(id, organizacao_id)
+);
+
+create table if not exists public.formulario_versoes (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  formulario_id uuid not null,
+  numero int not null check (numero >= 1),
+  esquema jsonb not null,
+  notas text,
+  publicado_em timestamptz not null default now(),
+  publicado_por uuid,
+  unique (formulario_id, numero),
+  unique (id, organizacao_id),
+  foreign key (formulario_id, organizacao_id) references public.formularios(id, organizacao_id)
+);
+
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'formularios_versao_publicada_fk') then
+    alter table public.formularios add constraint formularios_versao_publicada_fk
+      foreign key (versao_publicada_id) references public.formulario_versoes(id);
+  end if;
+end $$;
+
+drop trigger if exists t_carimbar on public.formularios;
+create trigger t_carimbar before insert or update on public.formularios for each row execute function privado.carimbar();
+drop trigger if exists t_auditar on public.formularios;
+create trigger t_auditar after insert or update on public.formularios for each row execute function privado.auditar();
+
+-- Versão publicada nunca muda nem some
+create or replace function privado.imutavel() returns trigger language plpgsql as $$
+begin
+  raise exception 'Registro imutável: crie uma nova versão' using errcode = '42501';
+end $$;
+drop trigger if exists t_imutavel on public.formulario_versoes;
+create trigger t_imutavel before update or delete on public.formulario_versoes for each row execute function privado.imutavel();
+
+-- ---------------------------------------------------------------------
+-- Validação do ESQUEMA (antes de publicar)
+-- ---------------------------------------------------------------------
+create or replace function privado.tipos_de_campo() returns text[] language sql immutable as $$
+  select array['texto','texto_longo','numero','data','hora','selecao','selecao_multipla','sim_nao',
+               'checkbox','fotos','documentos','observacoes','localizacao','estrutura']
+$$;
+
+create or replace function privado.validar_esquema(p_esquema jsonb, p_formulario uuid default null) returns text[]
+language plpgsql stable security definer set search_path = public as $$
+declare
+  erros text[] := '{}';
+  sec jsonb; campo jsonb; chaves text[] := '{}'; ch text; tipo text; cond text; tipo_antigo text;
+begin
+  if jsonb_typeof(p_esquema -> 'secoes') <> 'array' or jsonb_array_length(p_esquema -> 'secoes') = 0 then
+    return array['O formulário precisa de ao menos uma seção'];
+  end if;
+  for sec in select * from jsonb_array_elements(p_esquema -> 'secoes') loop
+    if coalesce(sec -> 'titulo' ->> 'pt-BR', '') = '' then erros := erros || 'Seção sem título em português'; end if;
+    if jsonb_typeof(sec -> 'campos') <> 'array' or jsonb_array_length(sec -> 'campos') = 0 then
+      erros := erros || format('Seção "%s" sem campos', sec -> 'titulo' ->> 'pt-BR'); continue;
+    end if;
+    for campo in select * from jsonb_array_elements(sec -> 'campos') loop
+      ch := campo ->> 'chave'; tipo := campo ->> 'tipo';
+      if ch is null or ch !~ '^[a-z][a-z0-9_]{0,60}$' then
+        erros := erros || format('Chave de campo inválida: "%s" (use minúsculas, números e _)', coalesce(ch, '')); continue;
+      end if;
+      if ch = any(chaves) then erros := erros || format('Chave repetida: %s', ch); end if;
+      if tipo is null or not (tipo = any(privado.tipos_de_campo())) then
+        erros := erros || format('Tipo inválido no campo %s', ch);
+      end if;
+      if coalesce(campo -> 'rotulo' ->> 'pt-BR', '') = '' then erros := erros || format('Campo %s sem rótulo em português', ch); end if;
+      if tipo in ('selecao','selecao_multipla') and (jsonb_typeof(campo -> 'opcoes') <> 'array' or jsonb_array_length(campo -> 'opcoes') = 0) then
+        erros := erros || format('Campo %s precisa de opções', ch);
+      end if;
+      cond := campo -> 'visivel_se' ->> 'campo';
+      if cond is not null and not (cond = any(chaves)) then
+        erros := erros || format('Campo %s depende de "%s", que precisa vir antes dele', ch, cond);
+      end if;
+      -- Chave já publicada não pode mudar de tipo (protege o histórico)
+      if p_formulario is not null then
+        select c ->> 'tipo' into tipo_antigo
+          from formulario_versoes v, jsonb_array_elements(v.esquema -> 'secoes') s, jsonb_array_elements(s -> 'campos') c
+         where v.formulario_id = p_formulario and c ->> 'chave' = ch
+         order by v.numero desc limit 1;
+        if tipo_antigo is not null and tipo_antigo <> tipo then
+          erros := erros || format('Campo %s já foi publicado como "%s" e não pode virar "%s"; crie um campo novo', ch, tipo_antigo, tipo);
+        end if;
+      end if;
+      chaves := chaves || ch;
+    end loop;
+  end loop;
+  return erros;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Validação dos DADOS de um registro contra a versão do esquema
+-- p_anexos: {"campo_chave": quantidade} para campos de fotos/documentos
+-- ---------------------------------------------------------------------
+create or replace function privado.validar_dados(p_esquema jsonb, p_dados jsonb, p_obra uuid, p_anexos jsonb default '{}'::jsonb)
+returns text[] language plpgsql stable security definer set search_path = public as $$
+declare
+  erros text[] := '{}';
+  campo jsonb; ch text; tipo text; v jsonb; rot text; visivel boolean; cond jsonb; n numeric; qtd int;
+  conhecidas text[] := '{}';
+begin
+  if p_dados is null or jsonb_typeof(p_dados) <> 'object' then return array['Dados inválidos']; end if;
+
+  for campo in select c from jsonb_array_elements(p_esquema -> 'secoes') s, jsonb_array_elements(s -> 'campos') c loop
+    ch := campo ->> 'chave'; tipo := campo ->> 'tipo'; v := p_dados -> ch;
+    rot := coalesce(campo -> 'rotulo' ->> 'pt-BR', ch);
+    conhecidas := conhecidas || ch;
+
+    cond := campo -> 'visivel_se';
+    visivel := cond is null or (p_dados -> (cond ->> 'campo')) = (cond -> 'igual')
+               or (jsonb_typeof(p_dados -> (cond ->> 'campo')) = 'array' and (p_dados -> (cond ->> 'campo')) @> jsonb_build_array(cond -> 'igual'));
+    if not visivel then
+      if v is not null and v <> 'null'::jsonb then erros := erros || format('%s: campo oculto não deve ter valor', rot); end if;
+      continue;
+    end if;
+
+    if tipo in ('fotos','documentos') then
+      qtd := coalesce((p_anexos ->> ch)::int, 0);
+      if coalesce((campo ->> 'obrigatorio')::boolean, false) and qtd < greatest(coalesce((campo ->> 'min')::int, 1), 1) then
+        erros := erros || format('%s: anexe ao menos %s arquivo(s)', rot, greatest(coalesce((campo ->> 'min')::int, 1), 1));
+      end if;
+      if campo ? 'max' and qtd > (campo ->> 'max')::int then erros := erros || format('%s: máximo de %s arquivo(s)', rot, campo ->> 'max'); end if;
+      continue;
+    end if;
+
+    if v is null or v = 'null'::jsonb or v = '""'::jsonb or v = '[]'::jsonb then
+      if coalesce((campo ->> 'obrigatorio')::boolean, false) then erros := erros || format('%s: obrigatório', rot); end if;
+      continue;
+    end if;
+
+    case tipo
+      when 'texto', 'texto_longo', 'observacoes' then
+        if jsonb_typeof(v) <> 'string' then erros := erros || format('%s: texto inválido', rot);
+        elsif length(v #>> '{}') > 5000 or (tipo = 'texto' and length(v #>> '{}') > 500) then erros := erros || format('%s: texto muito longo', rot); end if;
+      when 'numero' then
+        if jsonb_typeof(v) <> 'number' then erros := erros || format('%s: número inválido', rot);
+        else
+          n := (v #>> '{}')::numeric;
+          if campo ? 'min' and n < (campo ->> 'min')::numeric then erros := erros || format('%s: mínimo %s', rot, campo ->> 'min'); end if;
+          if campo ? 'max' and n > (campo ->> 'max')::numeric then erros := erros || format('%s: máximo %s', rot, campo ->> 'max'); end if;
+        end if;
+      when 'data' then
+        if jsonb_typeof(v) <> 'string' or (v #>> '{}') !~ '^\d{4}-\d{2}-\d{2}$' then erros := erros || format('%s: data inválida', rot); end if;
+      when 'hora' then
+        if jsonb_typeof(v) <> 'string' or (v #>> '{}') !~ '^([01]\d|2[0-3]):[0-5]\d$' then erros := erros || format('%s: horário inválido', rot); end if;
+      when 'selecao' then
+        if not (campo -> 'opcoes') @> jsonb_build_array(v) then erros := erros || format('%s: opção inválida', rot); end if;
+      when 'selecao_multipla' then
+        if jsonb_typeof(v) <> 'array' or not (campo -> 'opcoes') @> v then erros := erros || format('%s: opções inválidas', rot); end if;
+      when 'sim_nao', 'checkbox' then
+        if jsonb_typeof(v) <> 'boolean' then erros := erros || format('%s: valor inválido', rot); end if;
+      when 'localizacao' then
+        if jsonb_typeof(v -> 'lat') <> 'number' or jsonb_typeof(v -> 'lng') <> 'number'
+           or abs((v ->> 'lat')::numeric) > 90 or abs((v ->> 'lng')::numeric) > 180 then
+          erros := erros || format('%s: localização inválida', rot);
+        end if;
+      when 'estrutura' then
+        if jsonb_typeof(v) <> 'string' or (v #>> '{}') !~ '^[0-9a-f-]{36}$'
+           or not exists (select 1 from estruturas e where e.id = (v #>> '{}')::uuid and e.obra_id = p_obra and e.excluido_em is null) then
+          erros := erros || format('%s: torre não pertence a esta obra', rot);
+        end if;
+      else null;
+    end case;
+  end loop;
+
+  select erros || array_agg(format('Campo desconhecido: %s', k)) into erros
+    from jsonb_object_keys(p_dados) k where not (k = any(conhecidas));
+  return coalesce(erros, '{}');
+end $$;
+
+-- ---------------------------------------------------------------------
+-- RPC: publicar formulário (cria versão imutável)
+-- ---------------------------------------------------------------------
+create or replace function public.publicar_formulario(p_formulario uuid, p_notas text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare f formularios; erros text[]; v_num int; v_id uuid;
+begin
+  select * into f from formularios where id = p_formulario and excluido_em is null for update;
+  if not found then raise exception 'Formulário não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode_org('admin.formularios', f.organizacao_id) then
+    raise exception 'Sem permissão para publicar formulários' using errcode = '42501';
+  end if;
+  erros := privado.validar_esquema(f.rascunho, f.id);
+  if cardinality(erros) > 0 then
+    raise exception '%', array_to_string(erros, '; ') using errcode = '22023';
+  end if;
+  if f.versao_publicada_id is not null and
+     (select esquema from formulario_versoes where id = f.versao_publicada_id) = f.rascunho then
+    raise exception 'Nada mudou desde a última publicação' using errcode = '22023';
+  end if;
+  select coalesce(max(numero), 0) + 1 into v_num from formulario_versoes where formulario_id = f.id;
+  insert into formulario_versoes (organizacao_id, formulario_id, numero, esquema, notas, publicado_por)
+  values (f.organizacao_id, f.id, v_num, f.rascunho, p_notas, auth.uid()) returning id into v_id;
+  update formularios set versao_publicada_id = v_id where id = f.id;
+  return v_id;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- RLS
+-- ---------------------------------------------------------------------
+alter table public.formularios enable row level security;
+alter table public.formulario_versoes enable row level security;
+revoke all on public.formularios, public.formulario_versoes from anon, public;
+grant select, insert, update on public.formularios to authenticated;
+grant select on public.formulario_versoes to authenticated;
+grant all on public.formularios, public.formulario_versoes to service_role;
+
+drop policy if exists rdo_form_sel on public.formularios;
+drop policy if exists rdo_form_ins on public.formularios;
+drop policy if exists rdo_form_upd on public.formularios;
+drop policy if exists rdo_fv_sel on public.formulario_versoes;
+create policy rdo_form_sel on public.formularios for select to authenticated using (privado.membro_ativo(organizacao_id));
+create policy rdo_form_ins on public.formularios for insert to authenticated
+  with check (privado.pode_org('admin.formularios', organizacao_id) and versao_publicada_id is null);
+create policy rdo_form_upd on public.formularios for update to authenticated
+  using (privado.pode_org('admin.formularios', organizacao_id)) with check (privado.pode_org('admin.formularios', organizacao_id));
+create policy rdo_fv_sel on public.formulario_versoes for select to authenticated using (privado.membro_ativo(organizacao_id));
+
+-- versao_publicada_id só muda pela RPC de publicação
+create or replace function privado.proteger_versao_publicada() returns trigger language plpgsql as $$
+begin
+  if new.versao_publicada_id is distinct from old.versao_publicada_id and current_user = 'authenticated' then
+    raise exception 'Use publicar_formulario para publicar' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists t_proteger_publicada on public.formularios;
+create trigger t_proteger_publicada before update on public.formularios for each row execute function privado.proteger_versao_publicada();
+
+revoke execute on function public.publicar_formulario(uuid, text) from public, anon;
+grant execute on function public.publicar_formulario(uuid, text) to authenticated;
+grant execute on all functions in schema privado to authenticated;
+
+-- >>> 20261221000700_rdo.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0700: RDO diário, áreas, registros, anexos
+-- Toda escrita operacional passa por RPC (sem INSERT/UPDATE direto):
+-- o servidor valida dados, permissões e o estado do fluxo.
+--
+-- Status da área: nao_iniciado → em_preenchimento → pendente_validacao
+--                 → aprovado | devolvido (→ em_preenchimento)
+-- Área sem registro NUNCA é "sem ocorrência": isso exige declaração.
+-- Status do RDO:  em_preenchimento → consolidado → fechado
+--                 (reabrir volta a em_preenchimento e gera nova versão)
+-- =====================================================================
+
+create table if not exists public.rdos (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  data date not null,
+  numero int not null,
+  status text not null default 'em_preenchimento' check (status in ('em_preenchimento','consolidado','fechado')),
+  parcial boolean not null default false,
+  justificativa text,
+  versao_atual int not null default 0,
+  consolidado_por uuid, consolidado_em timestamptz,
+  fechado_por uuid, fechado_em timestamptz,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (obra_id, data),
+  unique (obra_id, numero),
+  unique (id, organizacao_id),
+  foreign key (obra_id, organizacao_id) references public.obras(id, organizacao_id)
+);
+create index if not exists rdos_org_data on public.rdos(organizacao_id, data desc);
+create index if not exists rdos_recebido on public.rdos(organizacao_id, recebido_em);
+
+create table if not exists public.rdo_areas (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  rdo_id uuid not null,
+  obra_id uuid not null,
+  area_id uuid not null,
+  status text not null default 'nao_iniciado'
+    check (status in ('nao_iniciado','em_preenchimento','pendente_validacao','aprovado','devolvido')),
+  sem_ocorrencia boolean not null default false,
+  observacao text,
+  motivo_devolucao text,
+  enviado_por uuid, enviado_em timestamptz,
+  aprovado_por uuid, aprovado_em timestamptz,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (rdo_id, area_id),
+  unique (id, organizacao_id),
+  foreign key (rdo_id, organizacao_id) references public.rdos(id, organizacao_id),
+  foreign key (area_id, organizacao_id) references public.areas(id, organizacao_id)
+);
+create index if not exists rdo_areas_recebido on public.rdo_areas(organizacao_id, recebido_em);
+
+create table if not exists public.registros (
+  id uuid primary key,                       -- gerado no aparelho (idempotência)
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  rdo_id uuid not null,
+  rdo_area_id uuid not null,
+  area_id uuid not null,
+  formulario_versao_id uuid not null,
+  dados jsonb not null default '{}'::jsonb,
+  revisao int not null default 1,
+  autor_id uuid,
+  atualizado_por uuid,
+  criado_no_aparelho_em timestamptz,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  unique (id, organizacao_id),
+  foreign key (rdo_area_id, organizacao_id) references public.rdo_areas(id, organizacao_id),
+  foreign key (formulario_versao_id, organizacao_id) references public.formulario_versoes(id, organizacao_id)
+);
+create index if not exists registros_area on public.registros(rdo_area_id) where excluido_em is null;
+create index if not exists registros_recebido on public.registros(organizacao_id, recebido_em);
+
+create table if not exists public.anexos (
+  id uuid primary key,                       -- gerado no aparelho
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  registro_id uuid not null,
+  campo_chave text not null,
+  storage_path text not null unique,
+  mime text not null check (mime in ('image/jpeg','image/png','image/webp','application/pdf')),
+  bytes int not null check (bytes > 0 and bytes <= 15728640),
+  sha256 text check (sha256 is null or sha256 ~ '^[0-9a-f]{64}$'),
+  latitude numeric(9,6), longitude numeric(9,6),
+  capturado_em timestamptz,
+  autor_id uuid,
+  criado_em timestamptz not null default now(), criado_por uuid,
+  atualizado_em timestamptz not null default now(), recebido_em timestamptz not null default now(),
+  excluido_em timestamptz,
+  foreign key (registro_id, organizacao_id) references public.registros(id, organizacao_id)
+);
+create index if not exists anexos_registro on public.anexos(registro_id) where excluido_em is null;
+
+create table if not exists public.transicoes (
+  id bigint generated always as identity primary key,
+  organizacao_id uuid not null,
+  obra_id uuid not null,
+  entidade text not null check (entidade in ('rdo','rdo_area')),
+  entidade_id uuid not null,
+  de text, para text not null,
+  justificativa text,
+  ator_id uuid,
+  em timestamptz not null default now()
+);
+create index if not exists transicoes_entidade on public.transicoes(entidade_id, em);
+
+create table if not exists public.rdo_versoes (
+  id uuid primary key default gen_random_uuid(),
+  organizacao_id uuid not null,
+  rdo_id uuid not null,
+  numero int not null,
+  motivo text not null,
+  snapshot jsonb not null,
+  criado_por uuid,
+  criado_em timestamptz not null default now(),
+  unique (rdo_id, numero),
+  foreign key (rdo_id, organizacao_id) references public.rdos(id, organizacao_id)
+);
+drop trigger if exists t_imutavel on public.rdo_versoes;
+create trigger t_imutavel before update or delete on public.rdo_versoes for each row execute function privado.imutavel();
+drop trigger if exists t_imutavel on public.transicoes;
+create trigger t_imutavel before update or delete on public.transicoes for each row execute function privado.imutavel();
+
+create table if not exists public.sync_operacoes (
+  client_op_id uuid primary key,
+  usuario_id uuid not null,
+  tipo text not null,
+  resultado jsonb,
+  processado_em timestamptz not null default now()
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['rdos','rdo_areas','registros','anexos'] loop
+    execute format('drop trigger if exists t_carimbar on public.%I', t);
+    execute format('create trigger t_carimbar before insert or update on public.%I for each row execute function privado.carimbar()', t);
+    execute format('drop trigger if exists t_auditar on public.%I', t);
+    execute format('create trigger t_auditar after insert or update on public.%I for each row execute function privado.auditar()', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Auxiliares
+-- ---------------------------------------------------------------------
+create or replace function privado.hoje() returns date language sql stable as $$
+  select (now() at time zone 'America/Sao_Paulo')::date
+$$;
+
+create or replace function privado.transicao(p_org uuid, p_obra uuid, p_ent text, p_id uuid, p_de text, p_para text, p_just text)
+returns void language sql security definer set search_path = public as $$
+  insert into transicoes (organizacao_id, obra_id, entidade, entidade_id, de, para, justificativa, ator_id)
+  values (p_org, p_obra, p_ent, p_id, p_de, p_para, p_just, auth.uid())
+$$;
+
+-- RDO aberto para edição e área em status editável?
+create or replace function privado.area_editavel(p_rdo_area uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from rdo_areas ra join rdos r on r.id = ra.rdo_id
+                  where ra.id = p_rdo_area and r.status = 'em_preenchimento'
+                    and ra.status in ('nao_iniciado','em_preenchimento','devolvido'))
+$$;
+
+-- ---------------------------------------------------------------------
+-- abrir_rdo: idempotente; cria o RDO do dia e uma linha por área ativa
+-- ---------------------------------------------------------------------
+create or replace function public.abrir_rdo(p_obra uuid, p_data date) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare o obras; v_id uuid; v_num int;
+begin
+  select * into o from obras where id = p_obra and excluido_em is null;
+  if not found then raise exception 'Obra não encontrada' using errcode = 'P0002'; end if;
+  if not (privado.pode('rdo.abrir', p_obra) or privado.pode('registro.preencher', p_obra)) then
+    raise exception 'Sem permissão para abrir RDO nesta obra' using errcode = '42501';
+  end if;
+  if o.status <> 'ativa' then raise exception 'Obra arquivada não recebe RDO' using errcode = '22023'; end if;
+  if p_data > privado.hoje() then raise exception 'Não é possível abrir RDO de data futura' using errcode = '22023'; end if;
+
+  select id into v_id from rdos where obra_id = p_obra and data = p_data;
+  if v_id is not null then return v_id; end if;
+
+  perform pg_advisory_xact_lock(hashtext('rdo:' || p_obra::text));
+  select id into v_id from rdos where obra_id = p_obra and data = p_data;
+  if v_id is not null then return v_id; end if;
+
+  select coalesce(max(numero), 0) + 1 into v_num from rdos where obra_id = p_obra;
+  insert into rdos (organizacao_id, obra_id, data, numero) values (o.organizacao_id, p_obra, p_data, v_num) returning id into v_id;
+  insert into rdo_areas (organizacao_id, rdo_id, obra_id, area_id)
+  select o.organizacao_id, v_id, p_obra, a.id from areas a
+   where a.organizacao_id = o.organizacao_id and a.ativa and a.excluido_em is null;
+  perform privado.transicao(o.organizacao_id, p_obra, 'rdo', v_id, null, 'em_preenchimento', null);
+  return v_id;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- salvar_registro: grava rascunho (idempotente por client_op_id)
+-- p_revisao_base = revisão que o aparelho editou (0 para registro novo)
+-- ---------------------------------------------------------------------
+create or replace function public.salvar_registro(
+  p_id uuid, p_obra uuid, p_data date, p_area uuid, p_formulario_versao uuid,
+  p_dados jsonb, p_revisao_base int, p_client_op uuid, p_criado_no_aparelho_em timestamptz default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_ja jsonb; v_rdo uuid; ra rdo_areas; atual registros; fv formulario_versoes; f formularios; v_res jsonb;
+begin
+  select resultado into v_ja from sync_operacoes where client_op_id = p_client_op and usuario_id = auth.uid();
+  if found then return v_ja; end if;
+
+  if not privado.pode('registro.preencher', p_obra, p_area) then
+    raise exception 'Sem permissão para preencher esta área nesta obra' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_dados) <> 'object' or pg_column_size(p_dados) > 200000 then
+    raise exception 'Dados inválidos ou grandes demais' using errcode = '22023';
+  end if;
+
+  select * into fv from formulario_versoes where id = p_formulario_versao;
+  select * into f from formularios where id = fv.formulario_id;
+  if fv.id is null or f.area_id <> p_area then
+    raise exception 'Formulário não pertence a esta área' using errcode = '22023';
+  end if;
+
+  v_rdo := public.abrir_rdo(p_obra, p_data);
+  select * into ra from rdo_areas where rdo_id = v_rdo and area_id = p_area;
+  if not found then raise exception 'Área não habilitada neste RDO' using errcode = '22023'; end if;
+  if ra.organizacao_id <> fv.organizacao_id then raise exception 'Formulário de outra organização' using errcode = '42501'; end if;
+
+  select * into atual from registros where id = p_id for update;
+  if found then
+    if atual.rdo_area_id <> ra.id or atual.excluido_em is not null then
+      raise exception 'Registro não pode ser movido nem recuperado' using errcode = '22023';
+    end if;
+    if atual.revisao <> p_revisao_base then
+      v_res := jsonb_build_object('situacao', 'conflito', 'id', p_id, 'revisao', atual.revisao, 'dados', atual.dados);
+      return v_res;   -- não registra a operação: o aparelho decide e reenvia
+    end if;
+  end if;
+  if not privado.area_editavel(ra.id) then
+    raise exception 'Esta área não aceita alterações no momento (enviada, aprovada ou RDO fechado)' using errcode = '22023';
+  end if;
+
+  if atual.id is null then
+    insert into registros (id, organizacao_id, obra_id, rdo_id, rdo_area_id, area_id, formulario_versao_id, dados,
+                           revisao, autor_id, atualizado_por, criado_no_aparelho_em)
+    values (p_id, ra.organizacao_id, p_obra, v_rdo, ra.id, p_area, p_formulario_versao, p_dados, 1, auth.uid(), auth.uid(),
+            p_criado_no_aparelho_em);
+  else
+    update registros set dados = p_dados, formulario_versao_id = p_formulario_versao, revisao = revisao + 1,
+                         atualizado_por = auth.uid()
+     where id = p_id;
+  end if;
+
+  if ra.status in ('nao_iniciado','devolvido') then
+    update rdo_areas set status = 'em_preenchimento', sem_ocorrencia = false where id = ra.id;
+    perform privado.transicao(ra.organizacao_id, p_obra, 'rdo_area', ra.id, ra.status, 'em_preenchimento', null);
+  end if;
+
+  select jsonb_build_object('situacao', 'ok', 'id', id, 'revisao', revisao, 'rdo_id', rdo_id, 'rdo_area_id', rdo_area_id)
+    into v_res from registros where id = p_id;
+  insert into sync_operacoes (client_op_id, usuario_id, tipo, resultado) values (p_client_op, auth.uid(), 'salvar_registro', v_res);
+  return v_res;
+end $$;
+
+create or replace function public.excluir_registro(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare r registros;
+begin
+  select * into r from registros where id = p_id and excluido_em is null for update;
+  if not found then return; end if;   -- idempotente
+  if not privado.pode('registro.preencher', r.obra_id, r.area_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if not privado.area_editavel(r.rdo_area_id) then raise exception 'Esta área não aceita alterações no momento' using errcode = '22023'; end if;
+  update registros set excluido_em = now(), atualizado_por = auth.uid() where id = p_id;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- registrar_anexo: chamado após o upload ao Storage (idempotente)
+-- ---------------------------------------------------------------------
+create or replace function public.registrar_anexo(
+  p_id uuid, p_registro uuid, p_campo text, p_path text, p_mime text, p_bytes int,
+  p_sha256 text default null, p_lat numeric default null, p_lng numeric default null, p_capturado_em timestamptz default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare r registros;
+begin
+  if exists (select 1 from anexos where id = p_id) then return; end if;
+  select * into r from registros where id = p_registro and excluido_em is null;
+  if not found then raise exception 'Registro não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode('registro.preencher', r.obra_id, r.area_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if not privado.area_editavel(r.rdo_area_id) then raise exception 'Esta área não aceita alterações no momento' using errcode = '22023'; end if;
+  if p_path is null or p_path !~ ('^' || format('org/%s/obra/%s/registro/%s/%s', r.organizacao_id, r.obra_id, r.id, p_id) || '\.(jpg|jpeg|png|webp|pdf)$') then
+    raise exception 'Caminho do arquivo não confere com o registro' using errcode = '22023';
+  end if;
+  if not exists (select 1 from storage.objects where bucket_id = 'evidencias' and name = p_path) then
+    raise exception 'Arquivo ainda não foi enviado' using errcode = 'P0002';
+  end if;
+  insert into anexos (id, organizacao_id, obra_id, registro_id, campo_chave, storage_path, mime, bytes, sha256, latitude, longitude, capturado_em, autor_id)
+  values (p_id, r.organizacao_id, r.obra_id, r.id, p_campo, p_path, p_mime, p_bytes, p_sha256, p_lat, p_lng, p_capturado_em, auth.uid());
+end $$;
+
+create or replace function public.excluir_anexo(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a anexos; r registros;
+begin
+  select * into a from anexos where id = p_id and excluido_em is null;
+  if not found then return; end if;
+  select * into r from registros where id = a.registro_id;
+  if not privado.pode('registro.preencher', r.obra_id, r.area_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if not privado.area_editavel(r.rdo_area_id) then raise exception 'Esta área não aceita alterações no momento' using errcode = '22023'; end if;
+  update anexos set excluido_em = now() where id = p_id;   -- arquivo permanece no Storage (histórico)
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Fluxo da área
+-- ---------------------------------------------------------------------
+create or replace function public.enviar_area(p_rdo_area uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare ra rdo_areas; reg record; erros text[] := '{}'; e text[]; n int := 0; v_anexos jsonb;
+begin
+  select * into ra from rdo_areas where id = p_rdo_area for update;
+  if not found then raise exception 'Área não encontrada' using errcode = 'P0002'; end if;
+  if not privado.pode('registro.preencher', ra.obra_id, ra.area_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if not privado.area_editavel(ra.id) or ra.status = 'nao_iniciado' then
+    raise exception 'Nada para enviar nesta área' using errcode = '22023';
+  end if;
+  for reg in select r.*, v.esquema from registros r join formulario_versoes v on v.id = r.formulario_versao_id
+              where r.rdo_area_id = ra.id and r.excluido_em is null order by r.criado_em loop
+    n := n + 1;
+    select coalesce(jsonb_object_agg(campo_chave, qtd), '{}'::jsonb) into v_anexos
+      from (select campo_chave, count(*) qtd from anexos where registro_id = reg.id and excluido_em is null group by 1) x;
+    e := privado.validar_dados(reg.esquema, reg.dados, ra.obra_id, v_anexos);
+    if cardinality(e) > 0 then erros := erros || (format('Registro %s: ', n) || array_to_string(e, ', ')); end if;
+  end loop;
+  if n = 0 then raise exception 'Inclua ao menos um registro ou declare "sem ocorrência"' using errcode = '22023'; end if;
+  if cardinality(erros) > 0 then raise exception '%', array_to_string(erros, ' | ') using errcode = '22023'; end if;
+  update rdo_areas set status = 'pendente_validacao', enviado_por = auth.uid(), enviado_em = now(), motivo_devolucao = null where id = ra.id;
+  perform privado.transicao(ra.organizacao_id, ra.obra_id, 'rdo_area', ra.id, ra.status, 'pendente_validacao', null);
+end $$;
+
+create or replace function public.declarar_sem_ocorrencia(p_rdo_area uuid, p_observacao text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare ra rdo_areas;
+begin
+  select * into ra from rdo_areas where id = p_rdo_area for update;
+  if not found then raise exception 'Área não encontrada' using errcode = 'P0002'; end if;
+  if not privado.pode('registro.preencher', ra.obra_id, ra.area_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if not privado.area_editavel(ra.id) then raise exception 'Esta área não aceita alterações no momento' using errcode = '22023'; end if;
+  if exists (select 1 from registros where rdo_area_id = ra.id and excluido_em is null) then
+    raise exception 'Há registros nesta área: exclua-os antes de declarar "sem ocorrência"' using errcode = '22023';
+  end if;
+  update rdo_areas set status = 'pendente_validacao', sem_ocorrencia = true, observacao = left(p_observacao, 1000),
+                       enviado_por = auth.uid(), enviado_em = now(), motivo_devolucao = null where id = ra.id;
+  perform privado.transicao(ra.organizacao_id, ra.obra_id, 'rdo_area', ra.id, ra.status, 'pendente_validacao', 'Sem ocorrência declarada');
+end $$;
+
+create or replace function public.aprovar_area(p_rdo_area uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare ra rdo_areas; r rdos;
+begin
+  select * into ra from rdo_areas where id = p_rdo_area for update;
+  if not found then raise exception 'Área não encontrada' using errcode = 'P0002'; end if;
+  if not privado.pode('registro.aprovar', ra.obra_id, ra.area_id) then raise exception 'Sem permissão para aprovar' using errcode = '42501'; end if;
+  select * into r from rdos where id = ra.rdo_id;
+  if r.status <> 'em_preenchimento' then raise exception 'RDO já consolidado ou fechado' using errcode = '22023'; end if;
+  if ra.status <> 'pendente_validacao' then raise exception 'A área não está aguardando validação' using errcode = '22023'; end if;
+  update rdo_areas set status = 'aprovado', aprovado_por = auth.uid(), aprovado_em = now() where id = ra.id;
+  perform privado.transicao(ra.organizacao_id, ra.obra_id, 'rdo_area', ra.id, ra.status, 'aprovado', null);
+end $$;
+
+create or replace function public.devolver_area(p_rdo_area uuid, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare ra rdo_areas; r rdos;
+begin
+  select * into ra from rdo_areas where id = p_rdo_area for update;
+  if not found then raise exception 'Área não encontrada' using errcode = 'P0002'; end if;
+  if not privado.pode('registro.devolver', ra.obra_id, ra.area_id) then raise exception 'Sem permissão para devolver' using errcode = '42501'; end if;
+  if coalesce(trim(p_motivo), '') = '' then raise exception 'Informe o motivo da devolução' using errcode = '22023'; end if;
+  select * into r from rdos where id = ra.rdo_id;
+  if r.status <> 'em_preenchimento' then raise exception 'RDO já consolidado ou fechado: reabra antes' using errcode = '22023'; end if;
+  if ra.status not in ('pendente_validacao','aprovado') then raise exception 'A área não foi enviada' using errcode = '22023'; end if;
+  update rdo_areas set status = 'devolvido', motivo_devolucao = p_motivo, aprovado_por = null, aprovado_em = null where id = ra.id;
+  perform privado.transicao(ra.organizacao_id, ra.obra_id, 'rdo_area', ra.id, ra.status, 'devolvido', p_motivo);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Consolidação, fechamento e reabertura do RDO Geral
+-- ---------------------------------------------------------------------
+create or replace function privado.snapshot_rdo(p_rdo uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'rdo', to_jsonb(r) - 'excluido_em',
+    'obra', (select jsonb_build_object('id', o.id, 'codigo', o.codigo, 'nome', o.nome) from obras o where o.id = r.obra_id),
+    'areas', (select coalesce(jsonb_agg(jsonb_build_object(
+        'rdo_area', to_jsonb(ra), 'area', jsonb_build_object('chave', a.chave, 'nome', a.nome_i18n),
+        'registros', (select coalesce(jsonb_agg(jsonb_build_object(
+            'id', g.id, 'dados', g.dados, 'revisao', g.revisao, 'autor_id', g.autor_id,
+            'formulario_versao_id', g.formulario_versao_id,
+            'anexos', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'campo', x.campo_chave, 'path', x.storage_path, 'sha256', x.sha256)), '[]')
+                         from anexos x where x.registro_id = g.id and x.excluido_em is null)) order by g.criado_em), '[]')
+          from registros g where g.rdo_area_id = ra.id and g.excluido_em is null)
+      ) order by a.ordem), '[]')
+      from rdo_areas ra join areas a on a.id = ra.area_id where ra.rdo_id = r.id),
+    'gerado_em', now())
+  from rdos r where r.id = p_rdo
+$$;
+
+create or replace function public.consolidar_rdo(p_rdo uuid, p_justificativa text default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare r rdos; pendentes text[]; v_ver int;
+begin
+  select * into r from rdos where id = p_rdo for update;
+  if not found then raise exception 'RDO não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode('rdo.consolidar', r.obra_id) then raise exception 'Sem permissão para consolidar' using errcode = '42501'; end if;
+  if r.status <> 'em_preenchimento' then raise exception 'RDO não está em preenchimento' using errcode = '22023'; end if;
+  select array_agg(a.chave order by a.ordem) into pendentes
+    from rdo_areas ra join areas a on a.id = ra.area_id where ra.rdo_id = r.id and ra.status <> 'aprovado';
+  if pendentes is not null and coalesce(trim(p_justificativa), '') = '' then
+    raise exception 'Áreas pendentes (%): informe a justificativa para consolidar parcialmente', array_to_string(pendentes, ', ')
+      using errcode = '22023';
+  end if;
+  v_ver := r.versao_atual + 1;
+  update rdos set status = 'consolidado', parcial = pendentes is not null, justificativa = nullif(trim(p_justificativa), ''),
+                  versao_atual = v_ver, consolidado_por = auth.uid(), consolidado_em = now() where id = r.id;
+  insert into rdo_versoes (organizacao_id, rdo_id, numero, motivo, snapshot, criado_por)
+  values (r.organizacao_id, r.id, v_ver, case when pendentes is null then 'Consolidação' else 'Consolidação parcial: ' || p_justificativa end,
+          privado.snapshot_rdo(r.id), auth.uid());
+  perform privado.transicao(r.organizacao_id, r.obra_id, 'rdo', r.id, r.status, 'consolidado', p_justificativa);
+  return v_ver;
+end $$;
+
+create or replace function public.fechar_rdo(p_rdo uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare r rdos;
+begin
+  select * into r from rdos where id = p_rdo for update;
+  if not found then raise exception 'RDO não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode('rdo.fechar', r.obra_id) then raise exception 'Sem permissão para fechar' using errcode = '42501'; end if;
+  if r.status <> 'consolidado' then raise exception 'Consolide o RDO antes de fechar' using errcode = '22023'; end if;
+  update rdos set status = 'fechado', fechado_por = auth.uid(), fechado_em = now() where id = r.id;
+  perform privado.transicao(r.organizacao_id, r.obra_id, 'rdo', r.id, r.status, 'fechado', null);
+end $$;
+
+create or replace function public.reabrir_rdo(p_rdo uuid, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare r rdos;
+begin
+  select * into r from rdos where id = p_rdo for update;
+  if not found then raise exception 'RDO não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode('rdo.reabrir', r.obra_id) then raise exception 'Sem permissão para reabrir' using errcode = '42501'; end if;
+  if r.status = 'em_preenchimento' then raise exception 'RDO já está aberto' using errcode = '22023'; end if;
+  if coalesce(trim(p_motivo), '') = '' then raise exception 'Informe o motivo da reabertura' using errcode = '22023'; end if;
+  -- A versão consolidada anterior permanece em rdo_versoes; nada é apagado.
+  update rdos set status = 'em_preenchimento', fechado_por = null, fechado_em = null where id = r.id;
+  perform privado.transicao(r.organizacao_id, r.obra_id, 'rdo', r.id, r.status, 'em_preenchimento', 'Reaberto: ' || p_motivo);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- RLS: leitura por permissão; escrita apenas pelas RPCs acima
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['rdos','rdo_areas','registros','anexos','transicoes','rdo_versoes','sync_operacoes'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, public', t);
+    execute format('grant all on public.%I to service_role', t);
+  end loop;
+end $$;
+grant select on public.rdos, public.rdo_areas, public.registros, public.anexos, public.transicoes, public.rdo_versoes to authenticated;
+
+drop policy if exists rdo_rdos_sel on public.rdos;
+drop policy if exists rdo_ra_sel on public.rdo_areas;
+drop policy if exists rdo_reg_sel on public.registros;
+drop policy if exists rdo_anx_sel on public.anexos;
+drop policy if exists rdo_tr_sel on public.transicoes;
+drop policy if exists rdo_rv_sel on public.rdo_versoes;
+create policy rdo_rdos_sel on public.rdos for select to authenticated using (privado.pode('obra.ver', obra_id));
+create policy rdo_ra_sel on public.rdo_areas for select to authenticated using (privado.pode('obra.ver', obra_id));
+create policy rdo_reg_sel on public.registros for select to authenticated using (privado.pode('registro.ver', obra_id, area_id));
+create policy rdo_anx_sel on public.anexos for select to authenticated using (exists (
+  select 1 from public.registros g where g.id = anexos.registro_id and privado.pode('registro.ver', g.obra_id, g.area_id)));
+create policy rdo_tr_sel on public.transicoes for select to authenticated using (privado.pode('obra.ver', obra_id));
+create policy rdo_rv_sel on public.rdo_versoes for select to authenticated using (exists (
+  select 1 from public.rdos r where r.id = rdo_versoes.rdo_id and privado.pode('obra.ver', r.obra_id)));
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.abrir_rdo(uuid, date)',
+    'public.salvar_registro(uuid, uuid, date, uuid, uuid, jsonb, int, uuid, timestamptz)',
+    'public.excluir_registro(uuid)',
+    'public.registrar_anexo(uuid, uuid, text, text, text, int, text, numeric, numeric, timestamptz)',
+    'public.excluir_anexo(uuid)',
+    'public.enviar_area(uuid)', 'public.declarar_sem_ocorrencia(uuid, text)',
+    'public.aprovar_area(uuid)', 'public.devolver_area(uuid, text)',
+    'public.consolidar_rdo(uuid, text)', 'public.fechar_rdo(uuid)', 'public.reabrir_rdo(uuid, text)'] loop
+    execute format('revoke execute on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+grant execute on all functions in schema privado to authenticated;
+
+-- >>> 20261221000800_formularios_padrao.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0800: formulários padrão das seis áreas
+-- São DADOS (não código): o administrador edita, cria versões novas ou
+-- desativa pelo construtor de formulários.
+-- =====================================================================
+
+create or replace function privado.cf(p_chave text, p_tipo text, p_pt text, p_es text, p_en text, p_extra jsonb default '{}'::jsonb)
+returns jsonb language sql immutable as $$
+  select jsonb_build_object('chave', p_chave, 'tipo', p_tipo,
+    'rotulo', jsonb_build_object('pt-BR', p_pt, 'es', p_es, 'en', p_en)) || p_extra
+$$;
+
+create or replace function privado.secao(p_chave text, p_pt text, p_es text, p_en text, variadic p_campos jsonb[])
+returns jsonb language sql immutable as $$
+  select jsonb_build_object('chave', p_chave, 'titulo', jsonb_build_object('pt-BR', p_pt, 'es', p_es, 'en', p_en),
+                            'campos', to_jsonb(p_campos))
+$$;
+
+create or replace function privado.esquemas_padrao() returns table (area_chave text, chave text, nome jsonb, esquema jsonb)
+language sql immutable as $$
+  select 'engenharia', 'producao_diaria', '{"pt-BR":"Produção diária","es":"Producción diaria","en":"Daily production"}'::jsonb,
+    jsonb_build_object('secoes', jsonb_build_array(
+      privado.secao('frente', 'Frente de serviço', 'Frente de trabajo', 'Work front',
+        privado.cf('atividade', 'selecao', 'Atividade', 'Actividad', 'Activity', '{"obrigatorio":true,"opcoes":["Supressão vegetal","Abertura de acesso","Topografia","Escavação","Fundação","Concretagem","Montagem de torres","Lançamento de cabos","Comissionamento"]}'),
+        privado.cf('torre', 'estrutura', 'Torre / estrutura', 'Torre / estructura', 'Tower / structure'),
+        privado.cf('quantidade_planejada', 'numero', 'Quantidade planejada', 'Cantidad planificada', 'Planned quantity', '{"min":0}'),
+        privado.cf('quantidade_executada', 'numero', 'Quantidade executada', 'Cantidad ejecutada', 'Executed quantity', '{"obrigatorio":true,"min":0,"indicador":"qtd_executada"}'),
+        privado.cf('unidade', 'selecao', 'Unidade', 'Unidad', 'Unit', '{"obrigatorio":true,"opcoes":["un","m","m²","m³","km","t","torre"]}')),
+      privado.secao('recursos', 'Recursos', 'Recursos', 'Resources',
+        privado.cf('efetivo', 'numero', 'Efetivo (pessoas)', 'Personal (personas)', 'Workforce (people)', '{"obrigatorio":true,"min":0,"indicador":"efetivo"}'),
+        privado.cf('equipamentos', 'texto_longo', 'Equipamentos', 'Equipos', 'Equipment'),
+        privado.cf('horas_trabalhadas', 'numero', 'Horas trabalhadas', 'Horas trabajadas', 'Hours worked', '{"min":0,"max":24}')),
+      privado.secao('ocorrencias', 'Paralisações', 'Paralizaciones', 'Stoppages',
+        privado.cf('houve_paralisacao', 'sim_nao', 'Houve paralisação?', '¿Hubo paralización?', 'Was there a stoppage?', '{"obrigatorio":true}'),
+        privado.cf('motivo_paralisacao', 'texto_longo', 'Motivo da paralisação', 'Motivo de la paralización', 'Stoppage reason', '{"obrigatorio":true,"visivel_se":{"campo":"houve_paralisacao","igual":true}}'),
+        privado.cf('horas_paralisadas', 'numero', 'Horas paralisadas', 'Horas paralizadas', 'Hours stopped', '{"min":0,"max":24,"visivel_se":{"campo":"houve_paralisacao","igual":true}}'),
+        privado.cf('fotos', 'fotos', 'Fotografias', 'Fotografías', 'Photos', '{"obrigatorio":true,"min":1,"max":10}'),
+        privado.cf('observacoes', 'observacoes', 'Observações', 'Observaciones', 'Notes'))))
+  union all
+  select 'sso', 'registro_sso', '{"pt-BR":"Registro diário de SSO","es":"Registro diario de SSO","en":"Daily OHS record"}'::jsonb,
+    jsonb_build_object('secoes', jsonb_build_array(
+      privado.secao('dds', 'DDS', 'Charla de seguridad', 'Toolbox talk',
+        privado.cf('dds_realizado', 'sim_nao', 'DDS realizado?', '¿Charla realizada?', 'Toolbox talk held?', '{"obrigatorio":true}'),
+        privado.cf('dds_tema', 'texto', 'Tema do DDS', 'Tema', 'Topic', '{"obrigatorio":true,"visivel_se":{"campo":"dds_realizado","igual":true}}'),
+        privado.cf('dds_participantes', 'numero', 'Participantes', 'Participantes', 'Attendees', '{"min":0,"visivel_se":{"campo":"dds_realizado","igual":true}}')),
+      privado.secao('inspecoes', 'Inspeções e desvios', 'Inspecciones y desvíos', 'Inspections and deviations',
+        privado.cf('inspecoes_realizadas', 'numero', 'Inspeções realizadas', 'Inspecciones realizadas', 'Inspections done', '{"min":0}'),
+        privado.cf('desvios', 'texto_longo', 'Desvios e condições inseguras', 'Desvíos y condiciones inseguras', 'Deviations and unsafe conditions'),
+        privado.cf('houve_incidente', 'sim_nao', 'Houve incidente?', '¿Hubo incidente?', 'Was there an incident?', '{"obrigatorio":true}'),
+        privado.cf('descricao_incidente', 'texto_longo', 'Descrição do incidente', 'Descripción del incidente', 'Incident description', '{"obrigatorio":true,"visivel_se":{"campo":"houve_incidente","igual":true}}'),
+        privado.cf('acoes', 'texto_longo', 'Ações preventivas e corretivas', 'Acciones preventivas y correctivas', 'Preventive and corrective actions'),
+        privado.cf('efetivo_envolvido', 'numero', 'Efetivo envolvido', 'Personal involucrado', 'Workforce involved', '{"min":0}'),
+        privado.cf('fotos', 'fotos', 'Evidências', 'Evidencias', 'Evidence', '{"max":10}'))))
+  union all
+  select 'meio_ambiente', 'registro_ambiental', '{"pt-BR":"Registro ambiental","es":"Registro ambiental","en":"Environmental record"}'::jsonb,
+    jsonb_build_object('secoes', jsonb_build_array(
+      privado.secao('atividade', 'Atividade', 'Actividad', 'Activity',
+        privado.cf('tipo', 'selecao', 'Tipo', 'Tipo', 'Type', '{"obrigatorio":true,"opcoes":["Supressão","Resíduos","Condicionantes","Licenças","Inspeção ambiental","Recuperação de áreas"]}'),
+        privado.cf('torre', 'estrutura', 'Torre / estrutura', 'Torre / estructura', 'Tower / structure'),
+        privado.cf('descricao', 'texto_longo', 'Descrição', 'Descripción', 'Description', '{"obrigatorio":true}'),
+        privado.cf('houve_ocorrencia', 'sim_nao', 'Houve ocorrência ambiental?', '¿Hubo ocurrencia ambiental?', 'Environmental occurrence?', '{"obrigatorio":true}'),
+        privado.cf('descricao_ocorrencia', 'texto_longo', 'Descrição da ocorrência', 'Descripción de la ocurrencia', 'Occurrence description', '{"obrigatorio":true,"visivel_se":{"campo":"houve_ocorrencia","igual":true}}'),
+        privado.cf('localizacao', 'localizacao', 'Localização', 'Ubicación', 'Location'),
+        privado.cf('fotos', 'fotos', 'Fotografias', 'Fotografías', 'Photos', '{"obrigatorio":true,"min":1,"max":10}'))))
+  union all
+  select 'infraestrutura', 'condicoes_infra', '{"pt-BR":"Condições de infraestrutura","es":"Condiciones de infraestructura","en":"Infrastructure conditions"}'::jsonb,
+    jsonb_build_object('secoes', jsonb_build_array(
+      privado.secao('local', 'Local', 'Lugar', 'Place',
+        privado.cf('local', 'selecao', 'Local', 'Lugar', 'Place', '{"obrigatorio":true,"opcoes":["Canteiro","Alojamento","Cozinha / refeitório","Escritório","Acesso"]}'),
+        privado.cf('itens', 'selecao_multipla', 'Itens verificados', 'Ítems verificados', 'Items checked', '{"opcoes":["Energia","Água","Saneamento","Limpeza","Manutenção","Segurança patrimonial"]}'),
+        privado.cf('condicao', 'selecao', 'Condição geral', 'Condición general', 'Overall condition', '{"obrigatorio":true,"opcoes":["Boa","Regular","Ruim"]}'),
+        privado.cf('manutencoes', 'texto_longo', 'Manutenções e pendências', 'Mantenimientos y pendientes', 'Maintenance and open items'),
+        privado.cf('fotos', 'fotos', 'Fotografias', 'Fotografías', 'Photos', '{"max":10}'))))
+  union all
+  select 'qualidade', 'registro_qualidade', '{"pt-BR":"Registro de qualidade","es":"Registro de calidad","en":"Quality record"}'::jsonb,
+    jsonb_build_object('secoes', jsonb_build_array(
+      privado.secao('inspecao', 'Inspeção', 'Inspección', 'Inspection',
+        privado.cf('tipo', 'selecao', 'Tipo', 'Tipo', 'Type', '{"obrigatorio":true,"opcoes":["Inspeção","Ensaio","Liberação","Não conformidade"]}'),
+        privado.cf('torre', 'estrutura', 'Torre / estrutura', 'Torre / estructura', 'Tower / structure'),
+        privado.cf('resultado', 'selecao', 'Resultado', 'Resultado', 'Result', '{"obrigatorio":true,"opcoes":["Conforme","Não conforme","Liberado com ressalva"]}'),
+        privado.cf('descricao', 'texto_longo', 'Descrição', 'Descripción', 'Description', '{"obrigatorio":true}'),
+        privado.cf('acao_corretiva', 'texto_longo', 'Ação corretiva', 'Acción correctiva', 'Corrective action', '{"obrigatorio":true,"visivel_se":{"campo":"resultado","igual":"Não conforme"}}'),
+        privado.cf('fotos', 'fotos', 'Evidências', 'Evidencias', 'Evidence', '{"max":10}'),
+        privado.cf('documentos', 'documentos', 'Documentos (PDF)', 'Documentos (PDF)', 'Documents (PDF)', '{"max":5}'))))
+  union all
+  select 'logistica', 'recebimento', '{"pt-BR":"Recebimento e movimentação","es":"Recepción y movimiento","en":"Receiving and handling"}'::jsonb,
+    jsonb_build_object('secoes', jsonb_build_array(
+      privado.secao('documento', 'Documento', 'Documento', 'Document',
+        privado.cf('tipo', 'selecao', 'Tipo', 'Tipo', 'Type', '{"obrigatorio":true,"opcoes":["Recebimento","Expedição","Transferência","Transporte"]}'),
+        privado.cf('nf', 'texto', 'Nota fiscal', 'Factura', 'Invoice', '{"obrigatorio":true}'),
+        privado.cf('pedido', 'texto', 'Pedido', 'Pedido', 'Purchase order'),
+        privado.cf('fornecedor', 'texto', 'Fornecedor', 'Proveedor', 'Supplier')),
+      privado.secao('material', 'Material', 'Material', 'Material',
+        privado.cf('material', 'texto', 'Material', 'Material', 'Material', '{"obrigatorio":true}'),
+        privado.cf('quantidade', 'numero', 'Quantidade', 'Cantidad', 'Quantity', '{"obrigatorio":true,"min":0}'),
+        privado.cf('peso_kg', 'numero', 'Peso (kg)', 'Peso (kg)', 'Weight (kg)', '{"min":0}'),
+        privado.cf('pendencias', 'texto_longo', 'Pendências', 'Pendientes', 'Open items'),
+        privado.cf('fotos', 'fotos', 'Fotografias', 'Fotografías', 'Photos', '{"max":10}'))))
+$$;
+
+create or replace function privado.criar_formularios_padrao(p_org uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare e record; v_area uuid; v_form uuid; v_ver uuid;
+begin
+  for e in select * from privado.esquemas_padrao() loop
+    select id into v_area from areas where organizacao_id = p_org and chave = e.area_chave;
+    if v_area is null or exists (select 1 from formularios where organizacao_id = p_org and chave = e.chave) then continue; end if;
+    insert into formularios (organizacao_id, area_id, chave, nome_i18n, rascunho) values (p_org, v_area, e.chave, e.nome, e.esquema)
+      returning id into v_form;
+    insert into formulario_versoes (organizacao_id, formulario_id, numero, esquema, notas)
+      values (p_org, v_form, 1, e.esquema, 'Versão inicial padrão') returning id into v_ver;
+    update formularios set versao_publicada_id = v_ver where id = v_form;
+  end loop;
+end $$;
+
+-- Gatilho com nome posterior a t_preparar (gatilhos disparam em ordem alfabética): áreas já existem
+create or replace function privado.t_formularios_padrao() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform privado.criar_formularios_padrao(new.id);
+  return new;
+end $$;
+drop trigger if exists t_z_formularios_padrao on public.organizacoes;
+create trigger t_z_formularios_padrao after insert on public.organizacoes for each row execute function privado.t_formularios_padrao();
+
+-- Organizações já existentes recebem os formulários (idempotente)
+do $$ declare o record; begin
+  for o in select id from public.organizacoes loop perform privado.criar_formularios_padrao(o.id); end loop;
+end $$;
+
+-- Os esquemas padrão precisam passar na mesma validação do construtor
+do $$ declare e record; erros text[]; begin
+  for e in select * from privado.esquemas_padrao() loop
+    erros := privado.validar_esquema(e.esquema);
+    if cardinality(erros) > 0 then raise exception 'Esquema padrão % inválido: %', e.chave, erros; end if;
+  end loop;
+end $$;
+
+-- >>> 20261221000900_central_usuarios.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 0900: operações da Central de Usuários
+-- =====================================================================
+
+-- Substitui os vínculos de um membro (vínculos removidos ficam com
+-- excluido_em, preservando o histórico) e, opcionalmente, o papel administrativo.
+create or replace function public.salvar_vinculos(p_membro uuid, p_vinculos jsonb, p_perfil_org uuid default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare m membros_organizacao;
+begin
+  select * into m from membros_organizacao where id = p_membro for update;
+  if not found then raise exception 'Membro não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode_org('admin.usuarios', m.organizacao_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if m.usuario_id = auth.uid() then raise exception 'Você não pode alterar o próprio acesso' using errcode = '42501'; end if;
+  if p_vinculos is null or jsonb_array_length(p_vinculos) = 0 then
+    raise exception 'Mantenha ao menos um vínculo; para tirar o acesso, bloqueie o usuário' using errcode = '22023';
+  end if;
+  perform privado.validar_vinculos(m.organizacao_id, p_vinculos);
+  if p_perfil_org is not null and not exists (select 1 from perfis_acesso where id = p_perfil_org and organizacao_id = m.organizacao_id) then
+    raise exception 'Perfil inválido para esta organização' using errcode = '22023';
+  end if;
+
+  update vinculos_obra v set excluido_em = now(), ativo = false
+   where v.membro_id = m.id and v.excluido_em is null
+     and not exists (select 1 from jsonb_array_elements(p_vinculos) x
+                      where coalesce(nullif(x->>'obra_id','')::uuid, '00000000-0000-0000-0000-000000000000') = coalesce(v.obra_id, '00000000-0000-0000-0000-000000000000')
+                        and coalesce(nullif(x->>'area_id','')::uuid, '00000000-0000-0000-0000-000000000000') = coalesce(v.area_id, '00000000-0000-0000-0000-000000000000')
+                        and (x->>'perfil_id')::uuid = v.perfil_id);
+  perform privado.gravar_vinculos(m.organizacao_id, m.id,
+    (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements(p_vinculos) x
+      where not exists (select 1 from vinculos_obra v where v.membro_id = m.id and v.excluido_em is null
+                          and coalesce(v.obra_id::text,'') = coalesce(x->>'obra_id','')
+                          and coalesce(v.area_id::text,'') = coalesce(x->>'area_id','')
+                          and v.perfil_id = (x->>'perfil_id')::uuid)));
+  update membros_organizacao set perfil_org_id = p_perfil_org where id = m.id;
+end $$;
+
+-- Reenvio/cancelamento de convite pendente
+create or replace function public.cancelar_convite(p_convite uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c convites;
+begin
+  select * into c from convites where id = p_convite for update;
+  if not found then raise exception 'Convite não encontrado' using errcode = 'P0002'; end if;
+  if not privado.pode_org('admin.usuarios', c.organizacao_id) then raise exception 'Sem permissão' using errcode = '42501'; end if;
+  if c.status <> 'pendente' then return; end if;
+  update convites set status = 'cancelado' where id = c.id;
+end $$;
+
+revoke execute on function public.salvar_vinculos(uuid, jsonb, uuid), public.cancelar_convite(uuid) from public, anon;
+grant execute on function public.salvar_vinculos(uuid, jsonb, uuid), public.cancelar_convite(uuid) to authenticated;
+
+-- >>> 20261221001000_participantes_rdo.sql
+-- =====================================================================
+-- RDO INTEGRADO — Migration 1000: nomes dos participantes de um RDO
+-- O cadastro de usuários é restrito (RLS). Para o relatório mostrar quem
+-- registrou, enviou, aprovou e fechou, esta função devolve SOMENTE nome
+-- (sem e-mail) de quem participou do RDO, a quem pode ver a obra.
+-- =====================================================================
+create or replace function public.participantes_rdo(p_rdo uuid) returns table (id uuid, nome text)
+language sql stable security definer set search_path = public as $$
+  select u.id, coalesce(nullif(u.nome, ''), split_part(u.email, '@', 1))
+    from usuarios u
+   where exists (select 1 from rdos r where r.id = p_rdo and privado.pode('obra.ver', r.obra_id))
+     and u.id in (
+       select ator_id from transicoes t where t.entidade_id = p_rdo
+          or t.entidade_id in (select ra.id from rdo_areas ra where ra.rdo_id = p_rdo)
+       union select autor_id from registros where rdo_id = p_rdo
+       union select atualizado_por from registros where rdo_id = p_rdo)
+$$;
+revoke execute on function public.participantes_rdo(uuid) from public, anon;
+grant execute on function public.participantes_rdo(uuid) to authenticated;
