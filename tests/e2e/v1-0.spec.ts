@@ -3,7 +3,7 @@
  * fluxo duplo (revisão + aprovação), indicadores de produção e modelos de relatório.
  */
 import { expect, test } from '@playwright/test';
-import { AREA_ENG, ATIV_CABOS, OBRA, ORG, TORRE, abrirRdo, dataHoje, entrar, simularSupabase } from './supabase-simulado';
+import { AREA_ENG, ATIV_CABOS, OBRA, ORG, TORRE, abrirRdo, dataHoje, entrarLogado as entrar, simularSupabase } from './supabase-simulado';
 
 const FOTO = 'tests/fixtures/foto-paisagem.jpg';
 

@@ -287,6 +287,12 @@ export function abrirRdo(est: Estado, obra: string, data: string): string {
   return r.id;
 }
 
+/** Entra e espera o painel inicial (o app redireciona rotas abertas antes do login terminar). */
+export async function entrarLogado(page: Page) {
+  await entrar(page);
+  await page.getByRole('heading', { name: /Olá/ }).waitFor();
+}
+
 export async function entrar(page: Page) {
   await page.goto('/');
   await page.getByLabel('E-mail').fill('carlos@teste.local');
