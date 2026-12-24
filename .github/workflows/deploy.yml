@@ -35,9 +35,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_APP_ENV: production
           VITE_BASE: /${{ github.event.repository.name }}/
-      - name: Conferir que a service role não foi parar no build
-        run: |
-          if grep -rq "service_role" dist/assets; then echo "service_role encontrada no build!"; exit 1; fi
+      - name: Conferir que nenhuma chave secreta foi parar no build
+        run: node scripts/conferir-segredos-build.mjs dist
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
