@@ -4,7 +4,8 @@
  * cabeçalho e rodapé com "Página x de y"; fotos numeradas a partir de 1.
  */
 import { jsPDF } from 'jspdf';
-import type { ModeloRdo, Textos } from './modelo';
+import { configEfetiva } from './config';
+import { resumoProducao, type ModeloRdo, type Textos } from './modelo';
 
 export interface ImagemRel { dataUrl: string; w: number; h: number }
 
@@ -14,13 +15,15 @@ const CINZA: [number, number, number] = [241, 245, 249];
 const TEXTO: [number, number, number] = [30, 41, 59];
 const SUAVE: [number, number, number] = [100, 116, 139];
 const COR_STATUS: Record<string, [number, number, number]> = {
-  aprovado: VERDE, pendente_validacao: [217, 119, 6], em_preenchimento: [51, 78, 104], devolvido: [220, 38, 38], nao_iniciado: SUAVE,
+  aprovado: VERDE, pendente_validacao: [217, 119, 6], revisado: [37, 99, 235], em_preenchimento: [51, 78, 104], devolvido: [220, 38, 38], nao_iniciado: SUAVE,
 };
 
 export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: Textos, comprimir = true): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: comprimir });
   const L = 210, A = 297, M = 14, W = L - 2 * M, TOPO = 30, BASE = A - 16;
   let y = TOPO;
+  const cfg = m.config ?? configEfetiva(null);
+  const sec = cfg.secoes;
 
   const fonte = (tam: number, estilo: 'normal' | 'bold' = 'normal', cor = TEXTO) => {
     doc.setFont('helvetica', estilo); doc.setFontSize(tam); doc.setTextColor(...cor);
@@ -49,6 +52,11 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
       fonte(10, 'normal'); doc.text(valores[i]!, x, yy + 4.5);
     });
     y += altura + 6;
+    if (cfg.subtitulo) {
+      fonte(10, 'bold', MARINHO);
+      const ls = quebrar(cfg.subtitulo, W);
+      doc.text(ls, M, y); y += ls.length * 4.6 + 3;
+    }
     if (m.justificativa) {
       fonte(9, 'normal');
       const ls = quebrar(`${tx.t('rdo.justificativa')}: ${m.justificativa}`, W);
@@ -110,12 +118,15 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
         fonte(8.5, 'normal'); doc.text(vs, M + colR, y);
         y += h;
       }
-      // Fotos: 2 por linha, numeradas
+      // Fotos: N por linha (modelo), numeradas
+      if (!sec.fotos) { y += 3; return; }
+      const porLinha = cfg.fotos_por_linha;
       const fotos = r.fotos.filter((f) => imagens[f.path]);
-      const larg = (W - 6) / 2;
-      for (let k = 0; k < fotos.length; k += 2) {
-        const par = fotos.slice(k, k + 2);
-        const alturas = par.map((f) => { const im = imagens[f.path]!; return Math.min(larg * (im.h / im.w), 70); });
+      const larg = (W - 6 * (porLinha - 1)) / porLinha;
+      const hMaxFoto = porLinha === 1 ? 110 : porLinha === 2 ? 70 : 50;
+      for (let k = 0; k < fotos.length; k += porLinha) {
+        const par = fotos.slice(k, k + porLinha);
+        const alturas = par.map((f) => { const im = imagens[f.path]!; return Math.min(larg * (im.h / im.w), hMaxFoto); });
         const hMax = Math.max(...alturas);
         const hLinha = hMax + 7;
         garantir(hLinha + 2);
@@ -137,8 +148,60 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     y += 2;
   };
 
+  // ---------------- tabela simples (cabeçalho repetido a cada página)
+  const tabela = (titulo: string, cab: string[], larguras: number[], linhas: string[][]) => {
+    if (!linhas.length) return;
+    garantir(22);
+    fonte(11, 'bold', MARINHO); doc.text(titulo, M, y); y += 4;
+    const xs = larguras.reduce<number[]>((acc, _l, i) => [...acc, i === 0 ? M : acc[i - 1]! + larguras[i - 1]!], []);
+    const cabecalho = () => {
+      doc.setFillColor(...CINZA); doc.rect(M, y, W, 6, 'F');
+      fonte(7.5, 'bold', SUAVE); cab.forEach((c, i) => doc.text(c.toUpperCase(), xs[i]! + 1.5, y + 4));
+      y += 8;
+    };
+    cabecalho();
+    for (const l of linhas) {
+      fonte(8.5, 'normal');
+      const celulas = l.map((c, i) => quebrar(c, larguras[i]! - 3));
+      const alt = Math.max(...celulas.map((c) => c.length)) * 3.9 + 2;
+      if (y + alt > BASE) { novaPagina(); cabecalho(); fonte(8.5, 'normal'); }
+      celulas.forEach((c, i) => doc.text(c, xs[i]! + 1.5, y));
+      doc.setDrawColor(241, 245, 249); doc.line(M, y + alt - 2.6, M + W, y + alt - 2.6);
+      y += alt;
+    }
+    y += 5;
+  };
+
+  const producao = () => {
+    if (!sec.producao || !m.producao?.length) return;
+    const grupos = resumoProducao(m.producao);
+    tabela(tx.t('prod.doDia'), [tx.t('prod.atividade'), tx.t('prod.torres'), tx.t('prod.quantidade')], [70, W - 110, 40],
+      grupos.map((g) => [g.atividade, g.torres.join(', ') || '-', `${g.total.toLocaleString(m.idioma ?? 'pt-BR', { maximumFractionDigits: 3 })} ${g.unidade}`]));
+  };
+
+  const ocorrencias = () => {
+    if (!sec.ocorrencias || !m.ocorrencias?.length) return;
+    tabela(tx.t('menu.ocorrencias'), [tx.t('oc.campo.titulo'), tx.t('oc.campo.area'), tx.t('oc.campo.gravidade'), tx.t('rel.status'), tx.t('oc.campo.prazo')],
+      [W - 132, 40, 26, 34, 32],
+      m.ocorrencias.map((o) => [`${o.tipo}: ${o.titulo}${o.responsavel ? ` (${o.responsavel})` : ''}`, o.area, o.gravidade, o.status, o.prazo ?? '-']));
+  };
+
+  const assinaturas = () => {
+    if (!sec.assinaturas || !cfg.assinaturas.length) return;
+    garantir(40);
+    fonte(11, 'bold', MARINHO); doc.text(tx.t('modelo.assinaturas'), M, y); y += 22;
+    const n = cfg.assinaturas.length; const larg = (W - 10 * (n - 1)) / n;
+    cfg.assinaturas.forEach((nome, i) => {
+      const x = M + i * (larg + 10);
+      doc.setDrawColor(100, 116, 139); doc.line(x, y, x + larg, y);
+      fonte(8.5, 'normal', SUAVE); doc.text(quebrar(nome, larg), x + larg / 2, y + 4.5, { align: 'center' });
+    });
+    y += 14;
+  };
+
   // ---------------- histórico
   const historico = () => {
+    if (!sec.historico) return;
     if (!m.historico.length) return;
     garantir(20);
     fonte(11, 'bold', MARINHO); doc.text(tx.t('rel.historico'), M, y); y += 5;
@@ -159,9 +222,12 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
   };
 
   blocoIdentificacao();
-  quadroAreas();
-  m.areas.forEach(secaoArea);
+  if (sec.quadro_areas) quadroAreas();
+  if (sec.registros) m.areas.forEach(secaoArea);
+  producao();
+  ocorrencias();
   historico();
+  assinaturas();
 
   // ---------------- cabeçalho e rodapé em todas as páginas
   const total = doc.getNumberOfPages();
@@ -170,12 +236,13 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     doc.setFillColor(...MARINHO); doc.rect(0, 0, L, 20, 'F');
     doc.setFillColor(...VERDE); doc.rect(0, 20, L, 1.2, 'F');
     fonte(12, 'bold', [255, 255, 255]); doc.text(m.organizacao, M, 9);
-    fonte(8.5, 'normal', [255, 255, 255]); doc.text(tx.t('rel.tituloDoc'), M, 14.5);
+    fonte(8.5, 'normal', [255, 255, 255]); doc.text(quebrar(cfg.titulo ?? tx.t('rel.tituloDoc'), 120)[0] ?? '', M, 14.5);
     fonte(12, 'bold', [255, 255, 255]); doc.text(`RDO ${m.numero}`, L - M, 9, { align: 'right' });
     fonte(8.5, 'normal', [255, 255, 255]); doc.text(m.data, L - M, 14.5, { align: 'right' });
     doc.setDrawColor(226, 232, 240); doc.line(M, A - 11, L - M, A - 11);
     fonte(7.5, 'normal', SUAVE);
     doc.text(`RDO Integrado - ${tx.t('rel.emitidoEm')} ${m.emitidoEm}`, M, A - 7);
+    if (cfg.rodape) { fonte(7, 'normal', SUAVE); doc.text(quebrar(cfg.rodape, W - 30)[0] ?? '', M, A - 3.5); fonte(7.5, 'normal', SUAVE); }
     doc.text(tx.t('rel.pagina', { x: p, y: total }), L - M, A - 7, { align: 'right' });
   }
   return doc;

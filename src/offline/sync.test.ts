@@ -20,12 +20,17 @@ function apiFalsa(): ApiSync & { chamadas: string[] } {
     excluirRegistro: vi.fn(async (id) => { chamadas.push(`excluir:${id}`); }),
     enviarArquivo: vi.fn(async (p) => { chamadas.push(`upload:${p}`); }),
     registrarAnexo: vi.fn(async (f) => { chamadas.push(`anexo:${f.id}`); }),
+    salvarProducao: vi.fn(async (p, op) => { chamadas.push(`producao:${p.id}:${op}`); }),
+    excluirProducao: vi.fn(async (id) => { chamadas.push(`excluirProducao:${id}`); }),
+    salvarOcorrencia: vi.fn(async (o, op, anexos) => { chamadas.push(`ocorrencia:${o.id}:${op}:${anexos.map((a: { id: string }) => a.id).join(',')}`); return { situacao: 'ok' as const, revisao: o.revisao + 1 }; }),
   };
 }
 
 beforeEach(async () => {
   await bancoLocal.registros.clear();
   await bancoLocal.fotos.clear();
+  await bancoLocal.producao.clear();
+  await bancoLocal.ocorrencias.clear();
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
 });
 

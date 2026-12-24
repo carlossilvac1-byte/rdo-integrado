@@ -6,7 +6,7 @@
  * - Conflito de revisão fica marcado para o usuário decidir.
  */
 import { useSyncExternalStore } from 'react';
-import { bancoLocal, type FotoLocal, type RegistroLocal } from './db';
+import { bancoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
 import { extensao, sha256 } from './fotos';
 
 export type EstadoSync = 'online' | 'offline' | 'sincronizando' | 'sincronizado' | 'erro';
@@ -16,7 +16,17 @@ export interface ApiSync {
   excluirRegistro(id: string): Promise<void>;
   enviarArquivo(path: string, bytes: ArrayBuffer, mime: string): Promise<void>;
   registrarAnexo(f: FotoLocal, path: string, hash: string): Promise<void>;
+  salvarProducao(p: ProducaoLocal, opId: string): Promise<void>;
+  excluirProducao(id: string): Promise<void>;
+  salvarOcorrencia(o: OcorrenciaLocal, opId: string, anexos: AnexoEnviado[]): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown> }>;
 }
+
+/** Foto de ocorrência já no Storage, registrada junto com a ocorrência. */
+export interface AnexoEnviado { id: string; path: string; mime: string; bytes: number; sha256: string; fase: string; latitude: number | null; longitude: number | null; capturado_em: string }
+
+export const caminhoFoto = (f: FotoLocal) => f.alvo === 'ocorrencia'
+  ? `org/${f.org}/obra/${f.obra_id}/ocorrencia/${f.registro_id}/${f.id}.${extensao(f.mime)}`
+  : `org/${f.org}/obra/${f.obra_id}/registro/${f.registro_id}/${f.id}.${extensao(f.mime)}`;
 
 /** Erro de rede (tentar de novo depois) ou recusa definitiva do servidor? */
 export function ehErroDeRede(e: unknown): boolean {
@@ -45,9 +55,13 @@ export function useSync() {
 }
 
 export async function contarPendentes(): Promise<number> {
-  const regs = await bancoLocal.registros.where('status').anyOf('pendente', 'erro', 'conflito').count();
-  const fotos = await bancoLocal.fotos.count();
-  return regs + fotos;
+  const [regs, fotos, prod, ocs] = await Promise.all([
+    bancoLocal.registros.where('status').anyOf('pendente', 'erro', 'conflito').count(),
+    bancoLocal.fotos.filter((f) => f.alvo !== 'ocorrencia').count(),
+    bancoLocal.producao.where('status').anyOf('pendente', 'erro').count(),
+    bancoLocal.ocorrencias.where('status').anyOf('pendente', 'erro', 'conflito').count(),
+  ]);
+  return regs + fotos + prod + ocs;
 }
 
 // ------------------------------------------------------------------ ciclo
@@ -66,6 +80,10 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
   publicar({ estado: 'sincronizando' });
   let houveErro = false;
   try {
+    // 0. Limpeza: cópias locais já sincronizadas há mais de 24 h (o servidor é a fonte)
+    const limite = Date.now() - 864e5;
+    await bancoLocal.producao.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite).delete();
+    await bancoLocal.ocorrencias.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite).delete();
     // 1. Exclusões
     for (const r of await bancoLocal.registros.filter((x) => Boolean(x.excluir)).toArray()) {
       if (r.revisao > 0) await api.excluirRegistro(r.id);
@@ -99,10 +117,10 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
       }
     }
     // 3. Fotos de registros já existentes no servidor
-    for (const f of await bancoLocal.fotos.toArray()) {
+    for (const f of await bancoLocal.fotos.filter((x) => x.alvo !== 'ocorrencia').toArray()) {
       const reg = await bancoLocal.registros.get(f.registro_id);
       if (!reg || reg.revisao === 0) continue;
-      const path = `org/${f.org}/obra/${f.obra_id}/registro/${f.registro_id}/${f.id}.${extensao(f.mime)}`;
+      const path = caminhoFoto(f);
       try {
         await api.enviarArquivo(path, f.bytes, f.mime);
         await api.registrarAnexo(f, path, await sha256(f.bytes));
@@ -113,7 +131,68 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
         houveErro = true;
       }
     }
+    // 4. Produção: exclusões e lançamentos (ordem de criação)
+    for (const p of await bancoLocal.producao.filter((x) => Boolean(x.excluir)).toArray()) {
+      try {
+        if (p.no_servidor) await api.excluirProducao(p.id);
+        await bancoLocal.producao.delete(p.id);
+      } catch (e) {
+        if (ehErroDeRede(e)) throw e;
+        await bancoLocal.producao.update(p.id, { status: 'erro', erro: msg(e) });
+        houveErro = true;
+      }
+    }
+    const filaProd = (await bancoLocal.producao.where('status').equals('pendente').toArray())
+      .filter((p) => !p.excluir).sort((a, b) => a.criado_em - b.criado_em);
+    for (const p of filaProd) {
+      const opId = p.op_id ?? crypto.randomUUID();
+      if (!p.op_id) await bancoLocal.producao.update(p.id, { op_id: opId });
+      try {
+        await api.salvarProducao(p, opId);
+        const atual = await bancoLocal.producao.get(p.id);
+        if (atual && atual.atualizado_em === p.atualizado_em) await bancoLocal.producao.update(p.id, { status: 'sincronizado', op_id: undefined, erro: undefined, no_servidor: true });
+        else if (atual) await bancoLocal.producao.update(p.id, { op_id: undefined, no_servidor: true });
+      } catch (e) {
+        if (ehErroDeRede(e)) throw e;
+        await bancoLocal.producao.update(p.id, { status: 'erro', erro: msg(e), op_id: undefined });
+        houveErro = true;
+      }
+    }
+    // 5. Ocorrências: sobe as fotos primeiro e registra tudo numa chamada
+    const filaOc = (await bancoLocal.ocorrencias.where('status').equals('pendente').toArray()).sort((a, b) => a.criado_em - b.criado_em);
+    for (const o of filaOc) {
+      const opId = o.op_id ?? crypto.randomUUID();
+      if (!o.op_id) await bancoLocal.ocorrencias.update(o.id, { op_id: opId });
+      try {
+        const fotos = await bancoLocal.fotos.where('registro_id').equals(o.id).filter((f) => f.alvo === 'ocorrencia').toArray();
+        const anexos: AnexoEnviado[] = [];
+        for (const f of fotos) {
+          const path = caminhoFoto(f);
+          await api.enviarArquivo(path, f.bytes, f.mime);
+          anexos.push({ id: f.id, path, mime: f.mime, bytes: f.tamanho, sha256: await sha256(f.bytes), fase: f.fase ?? 'registro',
+            latitude: f.latitude ?? null, longitude: f.longitude ?? null, capturado_em: new Date(f.capturado_em).toISOString() });
+        }
+        const res = await api.salvarOcorrencia({ ...o, op_id: opId }, opId, anexos);
+        const atual = await bancoLocal.ocorrencias.get(o.id);
+        if (!atual) continue;
+        if (res.situacao === 'conflito') {
+          await bancoLocal.ocorrencias.update(o.id, { status: 'conflito', op_id: undefined, servidor: { revisao: res.revisao, dados: res.dados ?? {} } });
+          houveErro = true;
+          continue;
+        }
+        await bancoLocal.fotos.bulkDelete(fotos.map((f) => f.id));
+        if (atual.atualizado_em === o.atualizado_em) {
+          await bancoLocal.ocorrencias.update(o.id, { status: 'sincronizado', revisao: res.revisao, alterados: [], op_id: undefined, erro: undefined, servidor: undefined });
+        } else await bancoLocal.ocorrencias.update(o.id, { revisao: res.revisao, op_id: undefined });
+      } catch (e) {
+        if (ehErroDeRede(e)) throw e;
+        await bancoLocal.ocorrencias.update(o.id, { status: 'erro', erro: msg(e), op_id: undefined });
+        houveErro = true;
+      }
+    }
     if (!houveErro && (await bancoLocal.registros.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
+    if (!houveErro && (await bancoLocal.producao.where('status').equals('erro').count()) > 0) houveErro = true;
+    if (!houveErro && (await bancoLocal.ocorrencias.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
     const final: EstadoSync = houveErro ? 'erro' : 'sincronizado';
     publicar({ estado: final, pendentes: await contarPendentes() });
     return final;

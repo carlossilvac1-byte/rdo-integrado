@@ -4,8 +4,8 @@
  */
 import type { Esquema } from './esquema';
 import { supabase } from './supabase';
-import { gravarCache, lerCache, bancoLocal, type FotoLocal, type RegistroLocal } from '@/offline/db';
-import type { ApiSync } from '@/offline/sync';
+import { gravarCache, lerCache, bancoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
+import type { AnexoEnviado, ApiSync } from '@/offline/sync';
 
 export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null }
 export interface Area { id: string; chave: string; nome_i18n: Record<string, string>; descricao_i18n: Record<string, string>; icone: string; ordem: number; ativa: boolean }
@@ -13,7 +13,7 @@ export interface Estrutura { id: string; obra_id: string; numero: string; tipo: 
 export interface Versao { id: string; numero: number; esquema: Esquema }
 export interface FormularioPublicado { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; ordem: number; ativo: boolean; versao: Versao | null }
 
-async function redeOuCache<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
+export async function redeOuCache<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
   if (navigator.onLine) {
     try {
       const v = await buscar();
@@ -30,7 +30,7 @@ async function redeOuCache<T>(chave: string, buscar: () => Promise<T>): Promise<
   return c;
 }
 
-const ok = <T>(r: { data: T | null; error: unknown }): T => { if (r.error) throw r.error; return r.data as T; };
+export const ok = <T>(r: { data: T | null; error: unknown }): T => { if (r.error) throw r.error; return r.data as T; };
 
 export const obterObras = (org: string) => redeOuCache<Obra[]>(`obras:${org}`, async () =>
   ok(await supabase.from('obras').select('id,organizacao_id,projeto_id,codigo,nome,status,tensao_kv,inicio_previsto,termino_previsto')
@@ -64,7 +64,7 @@ export async function baixarCadastros(org: string): Promise<void> {
 
 // ------------------------------------------------------------------ RDO
 export interface Rdo { id: string; organizacao_id: string; obra_id: string; data: string; numero: number; status: 'em_preenchimento' | 'consolidado' | 'fechado'; parcial: boolean; justificativa: string | null; versao_atual: number; consolidado_em: string | null; fechado_em: string | null }
-export type StatusArea = 'nao_iniciado' | 'em_preenchimento' | 'pendente_validacao' | 'aprovado' | 'devolvido';
+export type StatusArea = 'nao_iniciado' | 'em_preenchimento' | 'pendente_validacao' | 'revisado' | 'aprovado' | 'devolvido';
 export interface RdoArea { id: string; rdo_id: string; obra_id: string; area_id: string; status: StatusArea; sem_ocorrencia: boolean; observacao: string | null; motivo_devolucao: string | null; enviado_em: string | null; aprovado_em: string | null }
 export interface RegistroServidor { id: string; rdo_area_id: string; area_id: string; formulario_versao_id: string; dados: Record<string, unknown>; revisao: number; autor_id: string; criado_em: string; atualizado_em: string }
 export interface Anexo { id: string; registro_id: string; campo_chave: string; storage_path: string; mime: string; bytes: number }
@@ -129,6 +129,26 @@ export const apiSupabase: ApiSync = {
       p_sha256: hash, p_lat: f.latitude ?? null, p_lng: f.longitude ?? null, p_capturado_em: new Date(f.capturado_em).toISOString(),
     });
     if (error) throw error;
+  },
+  async salvarProducao(p: ProducaoLocal, opId: string) {
+    const { error } = await supabase.rpc('salvar_producao', {
+      p_id: p.id, p_obra: p.obra_id, p_data: p.data, p_atividade: p.atividade_id, p_estrutura: p.estrutura_id,
+      p_quantidade: p.quantidade, p_observacao: p.observacao || null, p_client_op: opId,
+    });
+    if (error) throw error;
+  },
+  async excluirProducao(id: string) {
+    const { error } = await supabase.rpc('excluir_producao', { p_id: id });
+    if (error) throw error;
+  },
+  async salvarOcorrencia(o: OcorrenciaLocal, opId: string, anexos: AnexoEnviado[]) {
+    // Só os campos alterados no aparelho sobem; o servidor mantém o resto (e confere a revisão)
+    const dados = o.revisao === 0 ? o.dados : Object.fromEntries(o.alterados.map((k) => [k, o.dados[k]]));
+    const { data, error } = await supabase.rpc('salvar_ocorrencia', {
+      p_id: o.id, p_obra: o.obra_id, p_area: o.area_id, p_dados: dados, p_revisao_base: o.revisao, p_client_op: opId, p_anexos: anexos,
+    });
+    if (error) throw error;
+    return data;
   },
 };
 

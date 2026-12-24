@@ -12,7 +12,15 @@
     "configuracaoAusente": "O aplicativo não está configurado: defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.",
     "atualizacaoDisponivel": "Nova versão disponível.",
     "atualizar": "Atualizar",
-    "recarregar": "Recarregar"
+    "recarregar": "Recarregar",
+    "buscar": "Buscar",
+    "excluir": "Excluir",
+    "exportarExcel": "Exportar para Excel",
+    "filtros": "Filtros",
+    "salvo": "Alterações salvas.",
+    "semConexaoCache": "Sem conexão e sem cópia no aparelho. Conecte-se para carregar.",
+    "todas": "Todas",
+    "todos": "Todos"
   },
   "conexao": {
     "online": "Online",
@@ -66,7 +74,13 @@
     "acessos": "Acessos",
     "configuracoes": "Configurações",
     "organizacao": "Organização",
-    "rdos": "RDOs"
+    "rdos": "RDOs",
+    "ocorrencias": "Ocorrências",
+    "producao": "Produção",
+    "curto": {
+      "administracao": "Admin",
+      "configuracoes": "Ajustes"
+    }
   },
   "inicio": {
     "ola": "Olá, {{nome}}",
@@ -132,7 +146,13 @@
       "areas": "Áreas",
       "areasDesc": "Departamentos, ordem e ativação",
       "formularios": "Formulários",
-      "formulariosDesc": "Construtor de formulários com versões"
+      "formulariosDesc": "Construtor de formulários com versões",
+      "fluxos": "Fluxos de aprovação",
+      "fluxosDesc": "Quem revisa e aprova cada área, e o horário limite",
+      "atividades": "Atividades e metas",
+      "atividadesDesc": "Catálogo de produção e previsto por obra",
+      "modelos": "Modelos de relatório",
+      "modelosDesc": "O que entra no PDF e no WhatsApp"
     },
     "obras": {
       "novoProjeto": "Novo projeto",
@@ -251,7 +271,8 @@
       "em_preenchimento": "Em preenchimento",
       "pendente_validacao": "Pendente de validação",
       "aprovado": "Aprovado",
-      "devolvido": "Devolvido"
+      "devolvido": "Devolvido",
+      "revisado": "Revisada"
     },
     "semOcorrencia": "Sem ocorrência",
     "semOcorrenciaDeclarada": "Sem ocorrência declarada pelo responsável",
@@ -284,8 +305,12 @@
       "enviar": "Enviar para validação",
       "sem_ocorrencia": "Declarar sem ocorrência",
       "aprovar": "Aprovar área",
-      "devolver": "Devolver área"
-    }
+      "devolver": "Devolver área",
+      "revisar": "Revisar área"
+    },
+    "revisar": "Revisar",
+    "revisada": "Área revisada. Aguardando aprovação.",
+    "revisarAviso": "Confirma que conferiu os registros desta área? Outra pessoa fará a aprovação."
   },
   "dash": {
     "obrasAtivas": "Obras ativas",
@@ -296,7 +321,9 @@
     "naFila": "Itens na fila",
     "hoje": "Hoje, por obra",
     "abertosAntigos_one": "{{count}} RDO de dias anteriores ainda está aberto.",
-    "abertosAntigos_other": "{{count}} RDOs de dias anteriores ainda estão abertos."
+    "abertosAntigos_other": "{{count}} RDOs de dias anteriores ainda estão abertos.",
+    "ocAbertas": "Ocorrências em aberto",
+    "ocVencidas": "Ocorrências vencidas"
   },
   "form": {
     "sim": "Sim",
@@ -318,7 +345,9 @@
       "horaInvalida": "Horário inválido",
       "dataInvalida": "Data inválida",
       "textoLongo": "Texto muito longo"
-    }
+    },
+    "opcional": "opcional",
+    "selecione": "Selecione"
   },
   "rdo": {
     "titulo": "RDOs",
@@ -446,5 +475,223 @@
     "observacoes": "Observações",
     "localizacao": "Localização (GPS)",
     "estrutura": "Torre / estrutura"
+  },
+  "fluxo": {
+    "ate": "envio até {{hora}}",
+    "envioAtrasado": "Horário limite de envio desta área ({{hora}}) já passou.",
+    "excecaoRepetida": "Já existe uma regra para esta obra e área.",
+    "excecoes": "Exceções por obra",
+    "exigeObservacao": "Esta área exige observação ao declarar \"sem ocorrência\".",
+    "exigeObservacaoRotulo": "Exigir observação ao declarar \"sem ocorrência\"",
+    "explica": "Cada área segue a regra da organização. Uma exceção por obra vale só naquela obra.",
+    "modoRotulo": "Fluxo",
+    "modo": {
+      "automatico": "Aprovação automática",
+      "aprovacao": "Aprovação simples",
+      "dupla": "Revisão + aprovação"
+    },
+    "descricao": {
+      "automatico": "O envio do técnico já aprova a área.",
+      "aprovacao": "O técnico envia e o coordenador aprova ou devolve.",
+      "dupla": "O técnico envia, um revisor confere e outra pessoa aprova."
+    },
+    "novaExcecao": "Nova exceção",
+    "prazo": "Horário limite de envio (opcional)",
+    "semExcecoes": "Nenhuma exceção: todas as obras seguem a regra da organização."
+  },
+  "modelo": {
+    "areas": "Áreas no relatório",
+    "areasExplica": "Nenhuma marcada = todas as áreas.",
+    "assinaturaN": "Assinatura {{n}}",
+    "assinaturas": "Assinaturas",
+    "editar": "Editar modelo",
+    "explica": "O modelo padrão da obra vale para ela; sem ele, vale o padrão da organização. Sem modelo, o relatório sai completo.",
+    "fotosPorLinha": "Fotos por linha",
+    "nenhum": "Nenhum modelo: o relatório sai completo.",
+    "novo": "Novo modelo",
+    "padrao": "Padrão",
+    "rodape": "Texto do rodapé",
+    "secoes": "Seções",
+    "secao": {
+      "quadro_areas": "Situação das áreas",
+      "registros": "Registros das áreas",
+      "fotos": "Fotos",
+      "producao": "Produção do dia",
+      "ocorrencias": "Ocorrências do dia",
+      "historico": "Histórico de aprovações",
+      "assinaturas": "Campos de assinatura"
+    },
+    "subtitulo": "Subtítulo",
+    "titulo": "Título do documento",
+    "todaOrganizacao": "Toda a organização",
+    "usarComoPadrao": "Usar como padrão",
+    "vale": "Vale para"
+  },
+  "oc": {
+    "acao": {
+      "cancelar": "Cancelar ocorrência",
+      "concluir": "Concluir",
+      "iniciar": "Iniciar tratativa",
+      "reabrir": "Reabrir"
+    },
+    "andamento": "Andamento",
+    "campo": {
+      "area": "Área",
+      "categoria": "Categoria",
+      "concluidaEm": "Data real de conclusão",
+      "data": "Data da ocorrência",
+      "descricao": "Descrição",
+      "gravidade": "Gravidade",
+      "prazo": "Prazo",
+      "responsavel": "Responsável",
+      "responsavelExterno": "Responsável externo (empresa ou pessoa)",
+      "retorno": "Tratativa (retorno)",
+      "tipo": "Tipo",
+      "titulo": "Título"
+    },
+    "campoChave": {
+      "tipo": "tipo",
+      "categoria": "categoria",
+      "gravidade": "gravidade",
+      "titulo": "título",
+      "descricao": "descrição",
+      "data_ocorrencia": "data",
+      "estrutura_id": "torre",
+      "responsavel_id": "responsável",
+      "responsavel_nome": "responsável externo",
+      "prazo": "prazo",
+      "retorno": "tratativa",
+      "area_id": "área"
+    },
+    "categoria": {
+      "seguranca": "Segurança",
+      "meio_ambiente": "Meio ambiente",
+      "qualidade": "Qualidade",
+      "material": "Material",
+      "equipamento": "Equipamento",
+      "clima": "Clima",
+      "interferencia": "Interferência",
+      "projeto": "Projeto",
+      "outra": "Outra"
+    },
+    "comentar": "Comentar",
+    "comentario": "Escreva um comentário",
+    "conflito": "Outra pessoa alterou esta ocorrência enquanto você editava.",
+    "contador_one": "{{count}} ocorrência pede atenção",
+    "contador_other": "{{count}} ocorrências pedem atenção",
+    "dados": "Dados",
+    "erro": {
+      "titulo": "Informe um título com pelo menos 3 letras.",
+      "dataFutura": "A data da ocorrência não pode ser futura.",
+      "prazo": "O prazo não pode ser anterior à data da ocorrência.",
+      "retorno": "Descreva a tratativa para concluir.",
+      "dataConclusao": "Informe a data real de conclusão (entre a data da ocorrência e hoje).",
+      "fotoConclusao": "Inclua ao menos uma foto da conclusão.",
+      "motivo": "Informe o motivo do cancelamento.",
+      "obraArea": "Escolha a obra e a área."
+    },
+    "evento": {
+      "criada": "Ocorrência registrada",
+      "comentario": "Comentário",
+      "alterada": "Alterou: {{campos}}",
+      "anexo": "Foto incluída ({{fase}})"
+    },
+    "fase": {
+      "registro": "registro",
+      "tratativa": "tratativa",
+      "conclusao": "conclusão"
+    },
+    "filtro": {
+      "abertas": "Em aberto",
+      "vencidas": "Vencidas",
+      "minhas": "Comigo",
+      "concluida": "Concluídas",
+      "cancelada": "Canceladas",
+      "todas": "Todas"
+    },
+    "foto": {
+      "registro": "Foto",
+      "tratativa": "Foto da tratativa",
+      "conclusao": "Foto da conclusão"
+    },
+    "fotoConclusaoExplica": "Obrigatória para concluir. Sobe junto com a conclusão, mesmo sem internet agora.",
+    "fotos": "Fotos",
+    "fotosAoSalvar": "Há fotos novas: toque em Salvar para enviá-las com a ocorrência.",
+    "gravidade": {
+      "baixa": "Baixa",
+      "media": "Média",
+      "alta": "Alta",
+      "critica": "Crítica"
+    },
+    "historico": "Histórico",
+    "kpi": {
+      "concluidas": "Concluídas",
+      "criticas": "Críticas em aberto",
+      "emAberto": "Em aberto",
+      "minhas": "Comigo",
+      "noPrazo": "Concluídas no prazo",
+      "vencidas": "Vencidas"
+    },
+    "motivoCancelamento": "Motivo do cancelamento",
+    "naFila": "Alterações guardadas no aparelho; sobem assim que houver internet.",
+    "naoEncontrada": "Ocorrência não encontrada ou sem acesso.",
+    "nenhuma": "Nenhuma ocorrência neste filtro.",
+    "nova": "Nova ocorrência",
+    "registrar": "Registrar ocorrência",
+    "semFotos": "Nenhuma foto.",
+    "somenteLeitura": "Você pode acompanhar, mas não alterar o andamento.",
+    "status": {
+      "aberta": "Aberta",
+      "em_andamento": "Em andamento",
+      "concluida": "Concluída",
+      "cancelada": "Cancelada"
+    },
+    "tipo": {
+      "ocorrencia": "Ocorrência",
+      "pendencia": "Pendência"
+    },
+    "vencida": "Vencida"
+  },
+  "prod": {
+    "aprovado": "Aprovado",
+    "atividade": "Atividade",
+    "catalogo": "Catálogo de atividades",
+    "doDia": "Produção do dia",
+    "editar": "Editar lançamento",
+    "editarAtividade": "Editar atividade",
+    "erroDatasMeta": "O término não pode ser antes do início.",
+    "erroQuantidade": "Informe uma quantidade maior que zero.",
+    "erroTorre": "Escolha a torre.",
+    "erroTorreRepetida": "A torre {{torre}} já tem esta atividade lançada.",
+    "explicaAtividades": "Atividades \"por torre\" contam uma vez por torre. Sem meta, o previsto é o número de torres da obra.",
+    "inicio": "Início",
+    "jaLancada": "já lançada",
+    "lancar": "Lançar produção",
+    "metas": "Metas por obra",
+    "noPeriodo": "No período",
+    "novaAtividade": "Nova atividade",
+    "periodo": "Período",
+    "porDia": "por dia",
+    "porTorre": "por torre",
+    "porTorreExplica": "Lançada por torre (uma vez por torre)",
+    "previsto": "Previsto",
+    "previstoAteHoje": "Previsto até hoje",
+    "quantidade": "Quantidade",
+    "realizado": "Realizado",
+    "ritmo": {
+      "adiantado": "Adiantado",
+      "no_ritmo": "No ritmo",
+      "atrasado": "Atrasado"
+    },
+    "semDados": "Sem metas nem lançamentos nesta obra.",
+    "semLancamentos": "Nenhum lançamento neste dia.",
+    "semMeta": "Sem meta cadastrada para esta obra.",
+    "semMetaUsaTorres": "Sem meta: usa as {{n}} torres da obra.",
+    "semTorres": "Esta obra ainda não tem torres cadastradas.",
+    "termino": "Término",
+    "torre": "Torre",
+    "torres": "Torres",
+    "ultimosDias": "Últimos {{n}} dias",
+    "unidade": "Unidade"
   }
 }

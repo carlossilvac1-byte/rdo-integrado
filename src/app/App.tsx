@@ -25,6 +25,12 @@ import RdoLista from '@/features/rdo/RdoLista';
 import RdoPainel from '@/features/rdo/RdoPainel';
 import RegistroEditor from '@/features/rdo/RegistroEditor';
 import Sincronizacao from '@/features/rdo/Sincronizacao';
+import Ocorrencias from '@/features/ocorrencias/Ocorrencias';
+import OcorrenciaEditor from '@/features/ocorrencias/OcorrenciaEditor';
+import Producao from '@/features/producao/Producao';
+import Fluxos from '@/features/admin/fluxos/Fluxos';
+import Atividades from '@/features/admin/atividades/Atividades';
+import ModelosRelatorio from '@/features/admin/modelos/ModelosRelatorio';
 
 function Rotas() {
   const { t } = useTranslation();
@@ -58,6 +64,10 @@ function Rotas() {
         <Route path="rdo/:obra/:data/area/:area" element={<AreaDia />} />
         <Route path="rdo/:obra/:data/area/:area/registro/:id" element={<RegistroEditor />} />
         <Route path="sincronizacao" element={<Sincronizacao />} />
+        <Route path="ocorrencias" element={<Ocorrencias />} />
+        <Route path="ocorrencias/nova" element={<OcorrenciaEditor />} />
+        <Route path="ocorrencias/:id" element={<OcorrenciaEditor />} />
+        <Route path="producao" element={<Producao />} />
         <Route path="admin" element={<AdminInicio />} />
         <Route path="admin/obras" element={<Obras />} />
         <Route path="admin/obras/:obra/torres" element={<Torres />} />
@@ -66,6 +76,9 @@ function Rotas() {
         <Route path="admin/areas" element={<Areas />} />
         <Route path="admin/formularios" element={<Formularios />} />
         <Route path="admin/formularios/:id" element={<EditorFormulario />} />
+        <Route path="admin/fluxos" element={<Fluxos />} />
+        <Route path="admin/atividades" element={<Atividades />} />
+        <Route path="admin/modelos" element={<ModelosRelatorio />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

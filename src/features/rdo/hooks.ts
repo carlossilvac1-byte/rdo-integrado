@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '@/features/auth/useAuth';
 import { obterAreas, obterEstruturas, obterFormularios, obterObras, obterRdo, obterRegistrosServidor } from '@/lib/dados';
 import { bancoLocal } from '@/offline/db';
+import { obterFluxos } from '@/lib/fluxos';
+import { obterAtividades, obterProducaoArea, obterTorresLancadas } from '@/lib/producao';
 
 export function useCadastros() {
   const { orgAtual } = useAuth();
@@ -30,4 +32,27 @@ export function useLocais(obra: string | undefined, data: string | undefined) {
     () => (obra && data ? bancoLocal.registros.where('[obra_id+data]').equals([obra, data]).toArray() : []), [obra, data], []);
   const fotos = useLiveQuery(() => bancoLocal.fotos.toArray(), [], []);
   return { registros, fotos };
+}
+
+// ------------------------------------------------------------------ v1.0
+export function useAtividades() {
+  const { orgAtual } = useAuth();
+  return useQuery({ queryKey: ['atividades', orgAtual], queryFn: () => obterAtividades(orgAtual!), enabled: Boolean(orgAtual) });
+}
+
+export function useFluxos() {
+  const { orgAtual } = useAuth();
+  return useQuery({ queryKey: ['fluxos', orgAtual], queryFn: () => obterFluxos(orgAtual!), enabled: Boolean(orgAtual) });
+}
+
+export function useProducaoServidor(rdoArea: string | undefined) {
+  return useQuery({ queryKey: ['producao', rdoArea], queryFn: () => obterProducaoArea(rdoArea!), enabled: Boolean(rdoArea) });
+}
+
+export function useTorresLancadas(obra: string | undefined) {
+  return useQuery({ queryKey: ['torres_lancadas', obra], queryFn: () => obterTorresLancadas(obra!), enabled: Boolean(obra) });
+}
+
+export function useProducaoLocal(obra: string | undefined, data: string | undefined) {
+  return useLiveQuery(() => (obra && data ? bancoLocal.producao.where('[obra_id+data]').equals([obra, data]).toArray() : []), [obra, data], []);
 }

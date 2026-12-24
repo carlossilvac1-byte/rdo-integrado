@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Plus, Send, Undo2, FileX } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Eye, Plus, Send, Siren, Undo2, FileX } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -13,11 +13,15 @@ import { campos, ehAnexo, validar, type Esquema } from '@/lib/esquema';
 import { podeNaArea } from '@/lib/permissions';
 import { supabase } from '@/lib/supabase';
 import { obterVersao } from '@/lib/dados';
-import { useCadastros, useEstruturas, useLocais, useRdoDia, useRegistrosServidor } from './hooks';
+import { useAtividades, useCadastros, useEstruturas, useFluxos, useLocais, useProducaoLocal, useProducaoServidor, useRdoDia, useRegistrosServidor, useTorresLancadas } from './hooks';
+import { ProducaoArea } from './ProducaoArea';
+import { envioAtrasado, fluxoVigente } from '@/lib/fluxos';
+import { hojeIso } from '@/lib/dados';
+import { mesclarProducao } from '@/lib/producao';
 import { valorTexto } from '@/lib/valores';
 import { areaEditavel, corStatusArea } from './status';
 
-type Modo = 'enviar' | 'sem_ocorrencia' | 'aprovar' | 'devolver' | 'novo' | null;
+type Modo = 'enviar' | 'sem_ocorrencia' | 'revisar' | 'aprovar' | 'devolver' | 'novo' | null;
 
 export default function AreaDia() {
   const { obra = '', data = '', area = '' } = useParams();
@@ -32,6 +36,11 @@ export default function AreaDia() {
   const ra = rdoQ.data?.areas.find((x) => x.area_id === area);
   const servidor = useRegistrosServidor(ra?.id);
   const { registros: locaisDia, fotos } = useLocais(obra, data);
+  const atividades = useAtividades();
+  const fluxos = useFluxos();
+  const prodServidor = useProducaoServidor(ra?.id);
+  const prodLocal = useProducaoLocal(obra, data);
+  const torresLancadas = useTorresLancadas(obra);
   const [modo, setModo] = useState<Modo>(null);
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState('');
@@ -57,12 +66,23 @@ export default function AreaDia() {
     return f ? textoI18n(f.nome_i18n, lng) : '';
   };
   const esquemaDe = (versaoId: string) => (formularios.data ?? []).find((x) => x.versao?.id === versaoId)?.versao?.esquema;
-  const temFila = locais.some((r) => r.status !== 'sincronizado') || fotos.some((f) => idsLocais.has(f.registro_id));
+  const prodLinhas = mesclarProducao(prodLocal.filter((p) => p.area_id === area), prodServidor.data ?? []);
+  const temConteudo = lista.length > 0 || prodLinhas.length > 0;
+  const temFila = locais.some((r) => r.status !== 'sincronizado') || fotos.some((f) => idsLocais.has(f.registro_id))
+    || prodLocal.some((p) => p.area_id === area && p.status !== 'sincronizado');
+  const fluxo = fluxoVigente(fluxos.data ?? [], obra, area);
+  const atrasada = envioAtrasado(fluxo.prazo_envio, ra?.status, data, hojeIso(), new Date());
+  const emValidacao = rdo?.status === 'em_preenchimento';
+  const podeRevisar = emValidacao && fluxo.modo === 'dupla' && status === 'pendente_validacao' && pode('registro.revisar');
+  const podeAprovar = emValidacao && pode('registro.aprovar') && (fluxo.modo === 'dupla' ? status === 'revisado' : status === 'pendente_validacao' || status === 'revisado');
+  const podeDevolver = emValidacao && (status === 'pendente_validacao' || status === 'revisado' || status === 'aprovado')
+    && (pode('registro.devolver') || (status === 'pendente_validacao' && pode('registro.revisar')));
   const obraCodigo = obras.data?.find((o) => o.id === obra)?.codigo ?? '';
 
   async function recarregar() {
     await qc.invalidateQueries({ queryKey: ['rdo', obra, data] });
     await qc.invalidateQueries({ queryKey: ['registros'] });
+    await qc.invalidateQueries({ queryKey: ['producao'] });
   }
 
   async function idDaArea(): Promise<string> {
@@ -119,6 +139,7 @@ export default function AreaDia() {
       {status === 'nao_iniciado' && !ra?.sem_ocorrencia && <Aviso>{t('area.naoIniciadaAviso')}</Aviso>}
       {aviso && <Aviso tipo="sucesso">{aviso}</Aviso>}
       {erro && !modo && <Aviso tipo="erro">{erro}</Aviso>}
+      {atrasada && <Aviso tipo="erro">{t('fluxo.envioAtrasado', { hora: fluxo.prazo_envio!.slice(0, 5) })}</Aviso>}
 
       <Cartao titulo={t('area.registros')} acao={editavel && forms.length > 0 && (
         <Botao icone={<Plus className="h-4 w-4" />} onClick={() => (forms.length === 1 ? novo(forms[0]!.id) : setModo('novo'))}>{t('area.novoRegistro')}</Botao>
@@ -153,16 +174,27 @@ export default function AreaDia() {
         )}
       </Cartao>
 
-      <Cartao titulo={t('area.fluxo')}>
+      {orgAtual && (
+        <ProducaoArea org={orgAtual} obra={obra} data={data} area={area} atividades={atividades.data ?? []} estruturas={estruturas.data ?? []}
+          linhas={prodLinhas} torresLancadas={torresLancadas.data ?? []} editavel={editavel} />
+      )}
+
+      <Cartao titulo={t('area.fluxo')} acao={<span className="text-xs text-slate-500" data-testid="modo-fluxo">
+        {t(`fluxo.modo.${fluxo.modo}`)}{fluxo.prazo_envio ? ` · ${t('fluxo.ate', { hora: fluxo.prazo_envio.slice(0, 5) })}` : ''}</span>}>
         <div className="flex flex-wrap gap-2">
-          {editavel && lista.length > 0 && ra && (
+          {editavel && temConteudo && ra && (
             <Botao icone={<Send className="h-4 w-4" />} disabled={!online || temFila} onClick={() => void enviar()} carregando={ocupado && !modo}>{t('area.enviar')}</Botao>)}
-          {editavel && lista.length === 0 && (
+          {editavel && !temConteudo && (
             <Botao variante="secundario" icone={<FileX className="h-4 w-4" />} disabled={!online} onClick={() => setModo('sem_ocorrencia')}>{t('area.declararSemOcorrencia')}</Botao>)}
-          {status === 'pendente_validacao' && rdo?.status === 'em_preenchimento' && pode('registro.aprovar') && (
+          {podeRevisar && (
+            <Botao icone={<Eye className="h-4 w-4" />} disabled={!online} onClick={() => setModo('revisar')}>{t('area.revisar')}</Botao>)}
+          {podeAprovar && (
             <Botao icone={<Check className="h-4 w-4" />} disabled={!online} onClick={() => setModo('aprovar')}>{t('area.aprovar')}</Botao>)}
-          {(status === 'pendente_validacao' || status === 'aprovado') && rdo?.status === 'em_preenchimento' && pode('registro.devolver') && (
+          {podeDevolver && (
             <Botao variante="secundario" icone={<Undo2 className="h-4 w-4" />} disabled={!online} onClick={() => setModo('devolver')}>{t('area.devolver')}</Botao>)}
+          {pode('registro.preencher') && (
+            <Botao variante="secundario" icone={<Siren className="h-4 w-4" />} onClick={() => nav(`/ocorrencias/nova?obra=${obra}&area=${area}&data=${data}`)}>
+              {t('oc.registrar')}</Botao>)}
         </div>
         {temFila && editavel && <p className="mt-2 text-xs text-amber-700">{t('area.aguardeFila')}</p>}
         {!online && <p className="mt-2 text-xs text-slate-500">{t('area.offlineFluxo')}</p>}
@@ -175,8 +207,10 @@ export default function AreaDia() {
           <Botao variante="secundario" onClick={() => setModo(null)}>{t('app.cancelar')}</Botao>
           <Botao variante={modo === 'devolver' ? 'perigo' : 'primario'} carregando={ocupado} onClick={() => void (
             modo === 'aprovar' ? rpc(() => supabase.rpc('aprovar_area', { p_rdo_area: ra!.id }), t('area.aprovada'))
+            : modo === 'revisar' ? rpc(() => supabase.rpc('revisar_area', { p_rdo_area: ra!.id }), t('area.revisada'))
             : modo === 'devolver' ? (texto.trim() ? rpc(() => supabase.rpc('devolver_area', { p_rdo_area: ra!.id, p_motivo: texto.trim() }), t('area.devolvida')) : setErro(t('admin.acessos.motivoObrigatorio')))
             : (async () => {
+                if (fluxo.exige_observacao_sem_ocorrencia && !texto.trim()) return setErro(t('fluxo.exigeObservacao'));
                 setOcupado(true);
                 try {
                   const id = await idDaArea();
@@ -192,10 +226,11 @@ export default function AreaDia() {
           </ul>
         )}
         {modo === 'aprovar' && <p className="text-sm">{t('area.aprovarAviso')}</p>}
+        {modo === 'revisar' && <p className="text-sm">{t('area.revisarAviso')}</p>}
         {modo === 'devolver' && <AreaTexto rotulo={t('admin.acessos.motivo')} required value={texto} onChange={(e) => setTexto(e.target.value)} />}
         {modo === 'sem_ocorrencia' && <>
           <Aviso>{t('area.semOcorrenciaExplica')}</Aviso>
-          <AreaTexto rotulo={t('area.observacao')} value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <AreaTexto rotulo={t('area.observacao')} required={fluxo.exige_observacao_sem_ocorrencia} value={texto} onChange={(e) => setTexto(e.target.value)} />
         </>}
         {erro && modo && <Aviso tipo="erro">{erro}</Aviso>}
       </Modal>

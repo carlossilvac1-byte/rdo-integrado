@@ -1,14 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '@/features/auth/useAuth';
-import { apiSupabase, baixarCadastros } from '@/lib/dados';
+import { apiSupabase, baixarCadastros, obterObras } from '@/lib/dados';
+import { baixarCadastrosExtras } from '@/lib/cadastrosExtras';
 import { organizacoesAtivas } from '@/lib/permissions';
-import { registrarEventosDeRede } from '@/offline/sync';
+import { registrarEventosDeRede, useSync } from '@/offline/sync';
 import { IndicadorConexao } from './IndicadorConexao';
 import { menuVisivel } from './menu';
+import { ContadorOcorrencias } from './ContadorOcorrencias';
 
 export function Layout() {
   const { t } = useTranslation();
@@ -22,11 +24,25 @@ export function Layout() {
   // Cadastros da organização ficam no aparelho para uso sem internet
   useEffect(() => {
     if (!orgAtual) return;
-    const baixar = () => void baixarCadastros(orgAtual).then(() => qc.invalidateQueries({ queryKey: ['estruturas'] })).catch(() => undefined);
+    const baixar = () => void baixarCadastros(orgAtual)
+      .then(async () => { await baixarCadastrosExtras(orgAtual, await obterObras(orgAtual)); await qc.invalidateQueries({ queryKey: ['estruturas'] }); })
+      .catch(() => undefined);
     baixar();
     window.addEventListener('online', baixar);
     return () => window.removeEventListener('online', baixar);
   }, [orgAtual, qc]);
+
+  // Fim de cada ciclo da fila: recarrega o que veio do servidor
+  const sync = useSync();
+  const anterior = useRef(sync.estado);
+  useEffect(() => {
+    if (anterior.current === 'sincronizando' && (sync.estado === 'sincronizado' || sync.estado === 'erro')) {
+      for (const k of ['registros', 'rdo', 'rdos', 'rdo_areas', 'producao', 'ocorrencias', 'ocorrencia', 'indicadores', 'torres_lancadas']) {
+        void qc.invalidateQueries({ queryKey: [k] });
+      }
+    }
+    anterior.current = sync.estado;
+  }, [sync.estado, qc]);
 
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'}`;
@@ -42,6 +58,7 @@ export function Layout() {
           {itens.map((i) => (
             <NavLink key={i.id} to={i.rota} end={i.rota === '/'} className={link}>
               <i.icone className="h-4 w-4" aria-hidden /> {t(i.rotulo)}
+              {i.id === 'ocorrencias' && <ContadorOcorrencias />}
             </NavLink>
           ))}
         </nav>
@@ -77,8 +94,10 @@ export function Layout() {
         {/* Navegação inferior (celular) */}
         <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
           {itens.map((i) => (
-            <NavLink key={i.id} to={i.rota} end={i.rota === '/'} className={linkInferior}>
-              <i.icone className="h-5 w-5" aria-hidden /> {t(i.rotulo)}
+            <NavLink key={i.id} to={i.rota} end={i.rota === '/'} className={linkInferior} aria-label={t(i.rotulo)}>
+              <span className="relative"><i.icone className="h-5 w-5" aria-hidden />
+                {i.id === 'ocorrencias' && <span className="absolute -right-3 -top-2"><ContadorOcorrencias /></span>}</span>
+              <span className="max-w-full truncate px-0.5">{t(i.rotuloCurto ?? i.rotulo)}</span>
             </NavLink>
           ))}
         </nav>

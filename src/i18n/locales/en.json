@@ -12,7 +12,15 @@
     "configuracaoAusente": "The app is not configured: set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.",
     "atualizacaoDisponivel": "A new version is available.",
     "atualizar": "Update",
-    "recarregar": "Reload"
+    "recarregar": "Reload",
+    "buscar": "Search",
+    "excluir": "Delete",
+    "exportarExcel": "Export to Excel",
+    "filtros": "Filters",
+    "salvo": "Changes saved.",
+    "semConexaoCache": "No connection and no copy on this device. Connect to load.",
+    "todas": "All",
+    "todos": "All"
   },
   "conexao": {
     "online": "Online",
@@ -66,7 +74,13 @@
     "acessos": "Access",
     "configuracoes": "Settings",
     "organizacao": "Organization",
-    "rdos": "Daily reports"
+    "rdos": "Daily reports",
+    "ocorrencias": "Issues",
+    "producao": "Production",
+    "curto": {
+      "administracao": "Admin",
+      "configuracoes": "Settings"
+    }
   },
   "inicio": {
     "ola": "Hello, {{nome}}",
@@ -132,7 +146,13 @@
       "areas": "Areas",
       "areasDesc": "Departments, order and activation",
       "formularios": "Forms",
-      "formulariosDesc": "Versioned form builder"
+      "formulariosDesc": "Versioned form builder",
+      "fluxos": "Approval workflows",
+      "fluxosDesc": "Who reviews and approves each area, and the deadline",
+      "atividades": "Activities and targets",
+      "atividadesDesc": "Production catalog and planned per site",
+      "modelos": "Report templates",
+      "modelosDesc": "What goes into the PDF and WhatsApp"
     },
     "obras": {
       "novoProjeto": "New project",
@@ -251,7 +271,8 @@
       "em_preenchimento": "In progress",
       "pendente_validacao": "Awaiting validation",
       "aprovado": "Approved",
-      "devolvido": "Returned"
+      "devolvido": "Returned",
+      "revisado": "Reviewed"
     },
     "semOcorrencia": "Nothing to report",
     "semOcorrenciaDeclarada": "Nothing to report, declared by the person in charge",
@@ -284,8 +305,12 @@
       "enviar": "Submit for validation",
       "sem_ocorrencia": "Declare nothing to report",
       "aprovar": "Approve area",
-      "devolver": "Return area"
-    }
+      "devolver": "Return area",
+      "revisar": "Review area"
+    },
+    "revisar": "Review",
+    "revisada": "Area reviewed. Awaiting approval.",
+    "revisarAviso": "Confirm you checked this area's records? Someone else will approve it."
   },
   "dash": {
     "obrasAtivas": "Active sites",
@@ -296,7 +321,9 @@
     "naFila": "Items queued",
     "hoje": "Today, by site",
     "abertosAntigos_one": "{{count}} report from previous days is still open.",
-    "abertosAntigos_other": "{{count}} reports from previous days are still open."
+    "abertosAntigos_other": "{{count}} reports from previous days are still open.",
+    "ocAbertas": "Open issues",
+    "ocVencidas": "Overdue issues"
   },
   "form": {
     "sim": "Yes",
@@ -318,7 +345,9 @@
       "horaInvalida": "Invalid time",
       "dataInvalida": "Invalid date",
       "textoLongo": "Text too long"
-    }
+    },
+    "opcional": "optional",
+    "selecione": "Select"
   },
   "rdo": {
     "titulo": "Daily reports",
@@ -446,5 +475,223 @@
     "observacoes": "Notes",
     "localizacao": "Location (GPS)",
     "estrutura": "Tower / structure"
+  },
+  "fluxo": {
+    "ate": "submit by {{hora}}",
+    "envioAtrasado": "This area's submission deadline ({{hora}}) has passed.",
+    "excecaoRepetida": "A rule already exists for this site and area.",
+    "excecoes": "Site exceptions",
+    "exigeObservacao": "This area requires a note when declaring \"no occurrence\".",
+    "exigeObservacaoRotulo": "Require a note when declaring \"no occurrence\"",
+    "explica": "Each area follows the organization rule. A site exception applies only to that site.",
+    "modoRotulo": "Workflow",
+    "modo": {
+      "automatico": "Automatic approval",
+      "aprovacao": "Single approval",
+      "dupla": "Review + approval"
+    },
+    "descricao": {
+      "automatico": "The technician's submission approves the area.",
+      "aprovacao": "The technician submits; the coordinator approves or returns.",
+      "dupla": "The technician submits, a reviewer checks and someone else approves."
+    },
+    "novaExcecao": "New exception",
+    "prazo": "Submission deadline (optional)",
+    "semExcecoes": "No exceptions: all sites follow the organization rule."
+  },
+  "modelo": {
+    "areas": "Areas in the report",
+    "areasExplica": "None checked = all areas.",
+    "assinaturaN": "Signature {{n}}",
+    "assinaturas": "Signatures",
+    "editar": "Edit template",
+    "explica": "A site's default template applies to it; otherwise the organization default. Without a template, the report is complete.",
+    "fotosPorLinha": "Photos per row",
+    "nenhum": "No template: the report is complete.",
+    "novo": "New template",
+    "padrao": "Default",
+    "rodape": "Footer text",
+    "secoes": "Sections",
+    "secao": {
+      "quadro_areas": "Area status",
+      "registros": "Area records",
+      "fotos": "Photos",
+      "producao": "Daily production",
+      "ocorrencias": "Daily issues",
+      "historico": "Approval history",
+      "assinaturas": "Signature fields"
+    },
+    "subtitulo": "Subtitle",
+    "titulo": "Document title",
+    "todaOrganizacao": "Whole organization",
+    "usarComoPadrao": "Use as default",
+    "vale": "Applies to"
+  },
+  "oc": {
+    "acao": {
+      "cancelar": "Cancel issue",
+      "concluir": "Complete",
+      "iniciar": "Start handling",
+      "reabrir": "Reopen"
+    },
+    "andamento": "Progress",
+    "campo": {
+      "area": "Area",
+      "categoria": "Category",
+      "concluidaEm": "Actual completion date",
+      "data": "Issue date",
+      "descricao": "Description",
+      "gravidade": "Severity",
+      "prazo": "Due date",
+      "responsavel": "Owner",
+      "responsavelExterno": "External owner (company or person)",
+      "retorno": "Resolution",
+      "tipo": "Type",
+      "titulo": "Title"
+    },
+    "campoChave": {
+      "tipo": "type",
+      "categoria": "category",
+      "gravidade": "severity",
+      "titulo": "title",
+      "descricao": "description",
+      "data_ocorrencia": "date",
+      "estrutura_id": "tower",
+      "responsavel_id": "owner",
+      "responsavel_nome": "external owner",
+      "prazo": "due date",
+      "retorno": "resolution",
+      "area_id": "area"
+    },
+    "categoria": {
+      "seguranca": "Safety",
+      "meio_ambiente": "Environment",
+      "qualidade": "Quality",
+      "material": "Material",
+      "equipamento": "Equipment",
+      "clima": "Weather",
+      "interferencia": "Interference",
+      "projeto": "Design",
+      "outra": "Other"
+    },
+    "comentar": "Comment",
+    "comentario": "Write a comment",
+    "conflito": "Someone else changed this issue while you were editing.",
+    "contador_one": "{{count}} issue needs attention",
+    "contador_other": "{{count}} issues need attention",
+    "dados": "Details",
+    "erro": {
+      "titulo": "Enter a title with at least 3 characters.",
+      "dataFutura": "The issue date cannot be in the future.",
+      "prazo": "The due date cannot be before the issue date.",
+      "retorno": "Describe the resolution to complete.",
+      "dataConclusao": "Enter the actual completion date (between the issue date and today).",
+      "fotoConclusao": "Add at least one completion photo.",
+      "motivo": "Enter the cancellation reason.",
+      "obraArea": "Choose the site and area."
+    },
+    "evento": {
+      "criada": "Issue created",
+      "comentario": "Comment",
+      "alterada": "Changed: {{campos}}",
+      "anexo": "Photo added ({{fase}})"
+    },
+    "fase": {
+      "registro": "record",
+      "tratativa": "handling",
+      "conclusao": "completion"
+    },
+    "filtro": {
+      "abertas": "Open",
+      "vencidas": "Overdue",
+      "minhas": "Mine",
+      "concluida": "Completed",
+      "cancelada": "Cancelled",
+      "todas": "All"
+    },
+    "foto": {
+      "registro": "Photo",
+      "tratativa": "Handling photo",
+      "conclusao": "Completion photo"
+    },
+    "fotoConclusaoExplica": "Required to complete. It is sent with the completion, even if offline now.",
+    "fotos": "Photos",
+    "fotosAoSalvar": "There are new photos: tap Save to send them with the issue.",
+    "gravidade": {
+      "baixa": "Low",
+      "media": "Medium",
+      "alta": "High",
+      "critica": "Critical"
+    },
+    "historico": "History",
+    "kpi": {
+      "concluidas": "Completed",
+      "criticas": "Open critical",
+      "emAberto": "Open",
+      "minhas": "Mine",
+      "noPrazo": "Completed on time",
+      "vencidas": "Overdue"
+    },
+    "motivoCancelamento": "Cancellation reason",
+    "naFila": "Changes saved on this device; they upload when online.",
+    "naoEncontrada": "Issue not found or no access.",
+    "nenhuma": "No issues in this filter.",
+    "nova": "New issue",
+    "registrar": "Report issue",
+    "semFotos": "No photos.",
+    "somenteLeitura": "You can follow but not change progress.",
+    "status": {
+      "aberta": "Open",
+      "em_andamento": "In progress",
+      "concluida": "Completed",
+      "cancelada": "Cancelled"
+    },
+    "tipo": {
+      "ocorrencia": "Issue",
+      "pendencia": "Pending item"
+    },
+    "vencida": "Overdue"
+  },
+  "prod": {
+    "aprovado": "Approved",
+    "atividade": "Activity",
+    "catalogo": "Activity catalog",
+    "doDia": "Daily production",
+    "editar": "Edit entry",
+    "editarAtividade": "Edit activity",
+    "erroDatasMeta": "End cannot be before start.",
+    "erroQuantidade": "Enter a quantity greater than zero.",
+    "erroTorre": "Choose the tower.",
+    "erroTorreRepetida": "Tower {{torre}} already has this activity recorded.",
+    "explicaAtividades": "\"Per tower\" activities count once per tower. Without a target, planned equals the site's tower count.",
+    "inicio": "Start",
+    "jaLancada": "already recorded",
+    "lancar": "Record production",
+    "metas": "Targets per site",
+    "noPeriodo": "In period",
+    "novaAtividade": "New activity",
+    "periodo": "Period",
+    "porDia": "per day",
+    "porTorre": "per tower",
+    "porTorreExplica": "Recorded per tower (once per tower)",
+    "previsto": "Planned",
+    "previstoAteHoje": "Planned to date",
+    "quantidade": "Quantity",
+    "realizado": "Actual",
+    "ritmo": {
+      "adiantado": "Ahead",
+      "no_ritmo": "On track",
+      "atrasado": "Behind"
+    },
+    "semDados": "No targets or entries for this site.",
+    "semLancamentos": "No entries on this day.",
+    "semMeta": "No target set for this site.",
+    "semMetaUsaTorres": "No target: uses the site's {{n}} towers.",
+    "semTorres": "This site has no towers yet.",
+    "termino": "End",
+    "torre": "Tower",
+    "torres": "Towers",
+    "ultimosDias": "Last {{n}} days",
+    "unidade": "Unit"
   }
 }

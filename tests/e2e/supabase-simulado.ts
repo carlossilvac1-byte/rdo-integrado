@@ -16,6 +16,9 @@ export const SOL = '66666666-6666-4666-8666-666666666666';
 export const FORM_ENG = '88888888-8888-4888-8888-888888888888';
 export const VERSAO_ENG = '99999999-9999-4999-8999-999999999999';
 export const TORRE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+export const TORRE2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab';
+export const ATIV_ESC = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+export const ATIV_CABOS = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
 const USUARIO = '77777777-7777-4777-8777-777777777777';
 const ESQUEMA = JSON.parse(readFileSync('tests/fixtures/esquema-producao.json', 'utf8'));
 const FOTO = readFileSync('tests/fixtures/foto-paisagem.jpg');
@@ -31,7 +34,7 @@ export function contexto(perfil: Perfil) {
   return {
     usuario,
     organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR', 'es', 'en'], status: 'ativo',
-      permissoes: perfil === 'admin' ? ['admin.areas', 'admin.formularios', 'admin.obras', 'admin.usuarios'] : [] }],
+      permissoes: perfil === 'admin' ? ['admin.areas', 'admin.formularios', 'admin.obras', 'admin.usuarios', 'admin.fluxos', 'admin.atividades', 'admin.relatorios'] : [] }],
     vinculos: [{ organizacao_id: ORG, obra_id: perfil === 'admin' ? null : OBRA, area_id: perfil === 'admin' ? null : AREA_ENG,
       permissoes: perfil === 'admin' ? gestor : ['obra.ver', 'rdo.abrir', 'registro.preencher', 'registro.ver'] }],
   };
@@ -67,7 +70,14 @@ function estadoInicial(): Estado {
       formularios: [{ id: FORM_ENG, organizacao_id: ORG, area_id: AREA_ENG, chave: 'producao_diaria', nome_i18n: nome('Produção diária'), ordem: 0, ativo: true,
         rascunho: ESQUEMA, versao_publicada_id: VERSAO_ENG, versao: { id: VERSAO_ENG, numero: 1, esquema: ESQUEMA }, versoes: [{ id: VERSAO_ENG }] }],
       formulario_versoes: [{ id: VERSAO_ENG, formulario_id: FORM_ENG, numero: 1, esquema: ESQUEMA, publicado_em: '2026-12-01T10:00:00Z', notas: 'Versão inicial padrão' }],
-      estruturas: [{ id: TORRE, obra_id: OBRA, ordem: 1, numero: 'T-001', tipo: 'Ancoragem', latitude: null, longitude: null }],
+      estruturas: [{ id: TORRE, obra_id: OBRA, ordem: 1, numero: 'T-001', tipo: 'Ancoragem', latitude: null, longitude: null },
+        { id: TORRE2, obra_id: OBRA, ordem: 2, numero: 'T-002', tipo: 'Suspensão', latitude: null, longitude: null }],
+      atividades: [
+        { id: ATIV_ESC, organizacao_id: ORG, area_id: AREA_ENG, chave: 'escavacao_fundacao', nome_i18n: { 'pt-BR': 'Escavação de fundações' }, unidade: 'torre', por_estrutura: true, ordem: 1, ativa: true },
+        { id: ATIV_CABOS, organizacao_id: ORG, area_id: AREA_ENG, chave: 'lancamento_cabos', nome_i18n: { 'pt-BR': 'Lançamento de cabos' }, unidade: 'km', por_estrutura: false, ordem: 2, ativa: true },
+      ],
+      metas_producao: [{ id: 'm1', organizacao_id: ORG, obra_id: OBRA, atividade_id: ATIV_CABOS, quantidade_prevista: 100, inicio: null, termino: null }],
+      producao: [], fluxos_area: [], modelos_relatorio: [], ocorrencias: [], ocorrencia_anexos: [], ocorrencia_eventos: [],
       perfis_acesso: [
         { id: PERFIL_ADMIN, organizacao_id: ORG, ativo: true, chave: 'admin_org', nome_i18n: nome('Administrador da organização'), sistema: true },
         { id: PERFIL_TEC, organizacao_id: ORG, ativo: true, chave: 'tecnico_campo', nome_i18n: nome('Técnico de campo'), sistema: true },
@@ -91,6 +101,8 @@ function filtrar(linhas: any[], params: URLSearchParams) {
       if (op === 'in') return val.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(v));
       if (op === 'is') return val === 'null' ? v === null || v === undefined : String(v) === val;
       if (op === 'gte') return String(v) >= val;
+      if (op === 'lte') return String(v) <= val;
+      if (op === 'not') return val === 'is.null' ? v !== null && v !== undefined : true;
       return true;
     });
   }
@@ -173,6 +185,61 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
           return json(route, v.id);
         }
         case 'participantes_rdo': return json(route, [{ id: USUARIO, nome: 'Carlos Teste' }]);
+        case 'revisar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); ra.status = 'revisado'; return route.fulfill({ status: 204 }); }
+        case 'salvar_producao': {
+          if (est.ops.has(corpo.p_client_op)) return json(route, est.ops.get(corpo.p_client_op));
+          const at = T.atividades!.find((x) => x.id === corpo.p_atividade);
+          if (at.por_estrutura && T.producao!.some((p) => p.atividade_id === at.id && p.estrutura_id === corpo.p_estrutura && p.id !== corpo.p_id && !p.excluido_em)) {
+            return json(route, { code: '23505', message: 'A torre já tem esta atividade lançada' }, 409);
+          }
+          const rdo = abrirRdo(est, corpo.p_obra, corpo.p_data);
+          const ra = T.rdo_areas!.find((x) => x.rdo_id === rdo && x.area_id === at.area_id);
+          const linha = { id: corpo.p_id, obra_id: corpo.p_obra, rdo_id: rdo, rdo_area_id: ra.id, area_id: at.area_id, atividade_id: at.id, estrutura_id: corpo.p_estrutura,
+            quantidade: corpo.p_quantidade ?? 1, observacao: corpo.p_observacao, autor_id: USUARIO, criado_em: new Date().toISOString(), excluido_em: null };
+          const i = T.producao!.findIndex((x) => x.id === corpo.p_id);
+          if (i >= 0) T.producao![i] = linha; else T.producao!.push(linha);
+          if (ra.status === 'nao_iniciado') ra.status = 'em_preenchimento';
+          const res = { situacao: 'ok', id: corpo.p_id, rdo_id: rdo, rdo_area_id: ra.id };
+          est.ops.set(corpo.p_client_op, res);
+          return json(route, res);
+        }
+        case 'excluir_producao': { const p = T.producao!.find((x) => x.id === corpo.p_id); if (p) p.excluido_em = new Date().toISOString(); return route.fulfill({ status: 204 }); }
+        case 'indicadores_producao': {
+          const atividades = T.atividades!.map((a) => {
+            const lanc = T.producao!.filter((p) => p.atividade_id === a.id && !p.excluido_em);
+            const tot = lanc.reduce((s, p) => s + Number(p.quantidade), 0);
+            const meta = T.metas_producao!.find((m) => m.atividade_id === a.id);
+            return { ...a, inicio: null, termino: null, previsto: meta?.quantidade_prevista ?? (a.por_estrutura ? T.estruturas!.length : null), previsto_ate_data: null,
+              realizado_total: tot, realizado_periodo: tot, aprovado_total: 0 };
+          });
+          const serie = T.producao!.filter((p) => !p.excluido_em).map((p) => ({ data: T.rdos!.find((r) => r.id === p.rdo_id)?.data, atividade_id: p.atividade_id, quantidade: Number(p.quantidade) }));
+          return json(route, { torres: T.estruturas!.length, atividades, serie });
+        }
+        case 'pessoas_da_obra': case 'pessoas_da_ocorrencia': return json(route, [{ id: USUARIO, nome: 'Carlos Teste' }]);
+        case 'comentar_ocorrencia':
+          T.ocorrencia_eventos!.push({ id: T.ocorrencia_eventos!.length + 1, ocorrencia_id: corpo.p_id, tipo: 'comentario', texto: corpo.p_texto, ator_id: USUARIO, em: new Date().toISOString() });
+          return route.fulfill({ status: 204 });
+        case 'salvar_ocorrencia': {
+          if (est.ops.has(corpo.p_client_op)) return json(route, est.ops.get(corpo.p_client_op));
+          const atual = T.ocorrencias!.find((x) => x.id === corpo.p_id);
+          if (atual && atual.revisao !== corpo.p_revisao_base) return json(route, { situacao: 'conflito', id: atual.id, revisao: atual.revisao, dados: atual });
+          for (const a of corpo.p_anexos ?? []) {
+            if (!est.arquivos.includes(a.path)) return json(route, { code: 'P0002', message: 'Arquivo ainda não foi enviado' }, 404);
+            if (!T.ocorrencia_anexos!.some((x) => x.id === a.id)) T.ocorrencia_anexos!.push({ id: a.id, ocorrencia_id: corpo.p_id, fase: a.fase, storage_path: a.path, mime: a.mime, bytes: a.bytes, criado_em: new Date().toISOString(), excluido_em: null });
+          }
+          const novo = { ...(atual ?? { id: corpo.p_id, organizacao_id: ORG, obra_id: corpo.p_obra, rdo_id: null, revisao: 0, autor_id: USUARIO, criado_em: new Date().toISOString(), excluido_em: null }),
+            ...corpo.p_dados, area_id: corpo.p_area, atualizado_em: new Date().toISOString() };
+          if (novo.status === 'concluida' && atual?.status !== 'concluida'
+              && !T.ocorrencia_anexos!.some((x) => x.ocorrencia_id === corpo.p_id && x.fase === 'conclusao')) {
+            return json(route, { code: '22023', message: 'Inclua ao menos uma foto da conclusão' }, 400);
+          }
+          novo.revisao = (atual?.revisao ?? 0) + 1;
+          if (atual) Object.assign(atual, novo); else T.ocorrencias!.push(novo);
+          T.ocorrencia_eventos!.push({ id: T.ocorrencia_eventos!.length + 1, ocorrencia_id: corpo.p_id, tipo: atual ? 'status' : 'criada', de: atual?.status ?? null, para: novo.status, texto: null, ator_id: USUARIO, em: new Date().toISOString() });
+          const res = { situacao: 'ok', id: novo.id, revisao: novo.revisao };
+          est.ops.set(corpo.p_client_op, res);
+          return json(route, res);
+        }
         default: return json(route, { message: `rpc não simulada: ${fn}` }, 404);
       }
     }
@@ -200,7 +267,7 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
   return Object.assign(chamadas, { estado: est });
 }
 
-function abrirRdo(est: Estado, obra: string, data: string): string {
+export function abrirRdo(est: Estado, obra: string, data: string): string {
   const T = est.tabelas;
   let r = T.rdos!.find((x) => x.obra_id === obra && x.data === data);
   if (!r) {

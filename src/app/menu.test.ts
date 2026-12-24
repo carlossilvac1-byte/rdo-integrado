@@ -9,8 +9,16 @@ const ctx = (permissoes: string[], vinculo: string[] = []): Contexto => ({
 });
 
 describe('menu por permissão', () => {
-  it('técnico vê Início, RDOs e Configurações', () => {
-    expect(menuVisivel(ctx([], ['obra.ver', 'registro.preencher']), 'o').map((i) => i.id)).toEqual(['inicio', 'rdos', 'configuracoes']);
+  it('técnico vê Início, RDOs, Ocorrências, Produção e Configurações', () => {
+    expect(menuVisivel(ctx([], ['obra.ver', 'registro.ver', 'registro.preencher']), 'o').map((i) => i.id))
+      .toEqual(['inicio', 'rdos', 'ocorrencias', 'producao', 'configuracoes']);
+  });
+  it('barra do celular nunca passa de 6 itens', () => {
+    const tudo = ctx(['admin.obras'], ['obra.ver', 'registro.ver']);
+    expect(menuVisivel(tudo, 'o').length).toBeLessThanOrEqual(6);
+  });
+  it('sem registro.ver não vê Ocorrências', () => {
+    expect(menuVisivel(ctx([], ['obra.ver']), 'o').map((i) => i.id)).not.toContain('ocorrencias');
   });
   it('sem vínculo de obra não vê RDOs', () => {
     expect(menuVisivel(ctx([]), 'o').map((i) => i.id)).toEqual(['inicio', 'configuracoes']);

@@ -11,6 +11,10 @@ export async function sincronizarAgora(qc: QueryClient) {
       qc.invalidateQueries({ queryKey: ['rdo'] }),
       qc.invalidateQueries({ queryKey: ['rdos'] }),
       qc.invalidateQueries({ queryKey: ['rdo_areas'] }),
+      qc.invalidateQueries({ queryKey: ['producao'] }),
+      qc.invalidateQueries({ queryKey: ['ocorrencias'] }),
+      qc.invalidateQueries({ queryKey: ['ocorrencia'] }),
+      qc.invalidateQueries({ queryKey: ['torres_lancadas'] }),
     ]);
   }
   return r;

@@ -23,7 +23,9 @@ export interface RegistroLocal {
 
 export interface FotoLocal {
   id: string;
-  registro_id: string;
+  registro_id: string;    // id do registro ou da ocorrência (ver "alvo")
+  alvo?: 'registro' | 'ocorrencia';   // ausente = registro (versão 1)
+  fase?: 'registro' | 'tratativa' | 'conclusao';   // só para ocorrência
   org: string;
   obra_id: string;
   campo: string;
@@ -37,12 +39,68 @@ export interface FotoLocal {
   erro?: string;
 }
 
+/** Lançamento de produção feito no aparelho (sobe pela fila). */
+export interface ProducaoLocal {
+  id: string;
+  org: string;
+  obra_id: string;
+  data: string;
+  area_id: string;
+  atividade_id: string;
+  estrutura_id: string | null;
+  quantidade: number | null;
+  observacao: string;
+  status: StatusLocal;
+  op_id?: string;
+  erro?: string;
+  excluir?: boolean;
+  no_servidor?: boolean;  // já existe no servidor (exclusão precisa subir)
+  criado_em: number;
+  atualizado_em: number;
+}
+
+export interface OcorrenciaDados {
+  tipo: 'ocorrencia' | 'pendencia';
+  categoria: string;
+  gravidade: 'baixa' | 'media' | 'alta' | 'critica';
+  titulo: string;
+  descricao: string | null;
+  data_ocorrencia: string;
+  estrutura_id: string | null;
+  responsavel_id: string | null;
+  responsavel_nome: string | null;
+  prazo: string | null;
+  status: 'aberta' | 'em_andamento' | 'concluida' | 'cancelada';
+  retorno: string | null;
+  concluida_em: string | null;
+  motivo_cancelamento: string | null;
+}
+
+/** Ocorrência criada ou alterada no aparelho (sobe pela fila, com as fotos). */
+export interface OcorrenciaLocal {
+  id: string;
+  org: string;
+  obra_id: string;
+  area_id: string;
+  dados: OcorrenciaDados;
+  alterados: (keyof OcorrenciaDados)[];   // só estes campos sobem (o servidor guarda o resto)
+  revisao: number;
+  status: StatusLocal;
+  op_id?: string;
+  erro?: string;
+  servidor?: { revisao: number; dados: Record<string, unknown> };
+  criado_em: number;
+  atualizado_em: number;
+}
+
 export interface CacheItem { chave: string; valor: unknown; em: number }
 
 class BancoLocal extends Dexie {
   registros!: Table<RegistroLocal, string>;
   fotos!: Table<FotoLocal, string>;
   cache!: Table<CacheItem, string>;
+  producao!: Table<ProducaoLocal, string>;
+  ocorrencias!: Table<OcorrenciaLocal, string>;
 
   constructor() {
     super('rdo-integrado');
@@ -51,6 +109,11 @@ class BancoLocal extends Dexie {
       registros: 'id, status, [obra_id+data], org',
       fotos: 'id, registro_id, status',
       cache: 'chave',
+    });
+    // v1.0: produção e ocorrências também funcionam sem internet
+    this.version(2).stores({
+      producao: 'id, status, [obra_id+data], org',
+      ocorrencias: 'id, status, obra_id, org',
     });
   }
 }

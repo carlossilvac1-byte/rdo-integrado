@@ -49,3 +49,10 @@ A **service role** não vai para o GitHub: as Edge Functions já a recebem do Su
 - [ ] Convite chega por e-mail e leva à tela "Definir senha".
 - [ ] Bloquear um usuário tira o acesso dele na próxima ação.
 - [ ] Workflow **CI** verde no último commit.
+
+
+## Atualizar um banco já instalado (v0.3 → v1.0)
+
+1. SQL Editor → New query → cole `supabase/scripts/atualizar-v1.0.sql` → Run.
+2. O aviso de "destructive operations" aparece por causa dos `drop ... if exists`; o script não apaga dados.
+3. Conferência: `select count(*) from atividades;` deve mostrar 8 por organização.

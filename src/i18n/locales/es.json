@@ -12,7 +12,15 @@
     "configuracaoAusente": "La aplicación no está configurada: defina VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.",
     "atualizacaoDisponivel": "Nueva versión disponible.",
     "atualizar": "Actualizar",
-    "recarregar": "Recargar"
+    "recarregar": "Recargar",
+    "buscar": "Buscar",
+    "excluir": "Eliminar",
+    "exportarExcel": "Exportar a Excel",
+    "filtros": "Filtros",
+    "salvo": "Cambios guardados.",
+    "semConexaoCache": "Sin conexión y sin copia en el dispositivo. Conéctese para cargar.",
+    "todas": "Todas",
+    "todos": "Todos"
   },
   "conexao": {
     "online": "En línea",
@@ -66,7 +74,13 @@
     "acessos": "Accesos",
     "configuracoes": "Configuración",
     "organizacao": "Organización",
-    "rdos": "RDOs"
+    "rdos": "RDOs",
+    "ocorrencias": "Ocurrencias",
+    "producao": "Producción",
+    "curto": {
+      "administracao": "Admin",
+      "configuracoes": "Ajustes"
+    }
   },
   "inicio": {
     "ola": "Hola, {{nome}}",
@@ -132,7 +146,13 @@
       "areas": "Áreas",
       "areasDesc": "Departamentos, orden y activación",
       "formularios": "Formularios",
-      "formulariosDesc": "Constructor de formularios con versiones"
+      "formulariosDesc": "Constructor de formularios con versiones",
+      "fluxos": "Flujos de aprobación",
+      "fluxosDesc": "Quién revisa y aprueba cada área, y el horario límite",
+      "atividades": "Actividades y metas",
+      "atividadesDesc": "Catálogo de producción y previsto por obra",
+      "modelos": "Plantillas de informe",
+      "modelosDesc": "Qué entra en el PDF y en WhatsApp"
     },
     "obras": {
       "novoProjeto": "Nuevo proyecto",
@@ -251,7 +271,8 @@
       "em_preenchimento": "En llenado",
       "pendente_validacao": "Pendiente de validación",
       "aprovado": "Aprobado",
-      "devolvido": "Devuelto"
+      "devolvido": "Devuelto",
+      "revisado": "Revisada"
     },
     "semOcorrencia": "Sin novedades",
     "semOcorrenciaDeclarada": "Sin novedades declarado por el responsable",
@@ -284,8 +305,12 @@
       "enviar": "Enviar a validación",
       "sem_ocorrencia": "Declarar sin novedades",
       "aprovar": "Aprobar área",
-      "devolver": "Devolver área"
-    }
+      "devolver": "Devolver área",
+      "revisar": "Revisar área"
+    },
+    "revisar": "Revisar",
+    "revisada": "Área revisada. Esperando aprobación.",
+    "revisarAviso": "¿Confirma que revisó los registros de esta área? Otra persona hará la aprobación."
   },
   "dash": {
     "obrasAtivas": "Obras activas",
@@ -296,7 +321,9 @@
     "naFila": "Elementos en cola",
     "hoje": "Hoy, por obra",
     "abertosAntigos_one": "{{count}} RDO de días anteriores sigue abierto.",
-    "abertosAntigos_other": "{{count}} RDO de días anteriores siguen abiertos."
+    "abertosAntigos_other": "{{count}} RDO de días anteriores siguen abiertos.",
+    "ocAbertas": "Ocurrencias abiertas",
+    "ocVencidas": "Ocurrencias vencidas"
   },
   "form": {
     "sim": "Sí",
@@ -318,7 +345,9 @@
       "horaInvalida": "Hora inválida",
       "dataInvalida": "Fecha inválida",
       "textoLongo": "Texto demasiado largo"
-    }
+    },
+    "opcional": "opcional",
+    "selecione": "Seleccione"
   },
   "rdo": {
     "titulo": "RDO",
@@ -446,5 +475,223 @@
     "observacoes": "Observaciones",
     "localizacao": "Ubicación (GPS)",
     "estrutura": "Torre / estructura"
+  },
+  "fluxo": {
+    "ate": "envío hasta {{hora}}",
+    "envioAtrasado": "El horario límite de envío de esta área ({{hora}}) ya pasó.",
+    "excecaoRepetida": "Ya existe una regla para esta obra y área.",
+    "excecoes": "Excepciones por obra",
+    "exigeObservacao": "Esta área exige observación al declarar \"sin ocurrencia\".",
+    "exigeObservacaoRotulo": "Exigir observación al declarar \"sin ocurrencia\"",
+    "explica": "Cada área sigue la regla de la organización. Una excepción por obra vale solo en esa obra.",
+    "modoRotulo": "Flujo",
+    "modo": {
+      "automatico": "Aprobación automática",
+      "aprovacao": "Aprobación simple",
+      "dupla": "Revisión + aprobación"
+    },
+    "descricao": {
+      "automatico": "El envío del técnico ya aprueba el área.",
+      "aprovacao": "El técnico envía y el coordinador aprueba o devuelve.",
+      "dupla": "El técnico envía, un revisor verifica y otra persona aprueba."
+    },
+    "novaExcecao": "Nueva excepción",
+    "prazo": "Horario límite de envío (opcional)",
+    "semExcecoes": "Ninguna excepción: todas las obras siguen la regla de la organización."
+  },
+  "modelo": {
+    "areas": "Áreas en el informe",
+    "areasExplica": "Ninguna marcada = todas las áreas.",
+    "assinaturaN": "Firma {{n}}",
+    "assinaturas": "Firmas",
+    "editar": "Editar plantilla",
+    "explica": "La plantilla predeterminada de la obra vale para ella; sin ella, vale la de la organización. Sin plantilla, el informe sale completo.",
+    "fotosPorLinha": "Fotos por línea",
+    "nenhum": "Ninguna plantilla: el informe sale completo.",
+    "novo": "Nueva plantilla",
+    "padrao": "Predeterminada",
+    "rodape": "Texto del pie de página",
+    "secoes": "Secciones",
+    "secao": {
+      "quadro_areas": "Situación de las áreas",
+      "registros": "Registros de las áreas",
+      "fotos": "Fotos",
+      "producao": "Producción del día",
+      "ocorrencias": "Ocurrencias del día",
+      "historico": "Historial de aprobaciones",
+      "assinaturas": "Campos de firma"
+    },
+    "subtitulo": "Subtítulo",
+    "titulo": "Título del documento",
+    "todaOrganizacao": "Toda la organización",
+    "usarComoPadrao": "Usar como predeterminada",
+    "vale": "Vale para"
+  },
+  "oc": {
+    "acao": {
+      "cancelar": "Cancelar ocurrencia",
+      "concluir": "Concluir",
+      "iniciar": "Iniciar tratamiento",
+      "reabrir": "Reabrir"
+    },
+    "andamento": "Avance",
+    "campo": {
+      "area": "Área",
+      "categoria": "Categoría",
+      "concluidaEm": "Fecha real de conclusión",
+      "data": "Fecha de la ocurrencia",
+      "descricao": "Descripción",
+      "gravidade": "Gravedad",
+      "prazo": "Plazo",
+      "responsavel": "Responsable",
+      "responsavelExterno": "Responsable externo (empresa o persona)",
+      "retorno": "Tratamiento (respuesta)",
+      "tipo": "Tipo",
+      "titulo": "Título"
+    },
+    "campoChave": {
+      "tipo": "tipo",
+      "categoria": "categoría",
+      "gravidade": "gravedad",
+      "titulo": "título",
+      "descricao": "descripción",
+      "data_ocorrencia": "fecha",
+      "estrutura_id": "torre",
+      "responsavel_id": "responsable",
+      "responsavel_nome": "responsable externo",
+      "prazo": "plazo",
+      "retorno": "tratamiento",
+      "area_id": "área"
+    },
+    "categoria": {
+      "seguranca": "Seguridad",
+      "meio_ambiente": "Medio ambiente",
+      "qualidade": "Calidad",
+      "material": "Material",
+      "equipamento": "Equipo",
+      "clima": "Clima",
+      "interferencia": "Interferencia",
+      "projeto": "Proyecto",
+      "outra": "Otra"
+    },
+    "comentar": "Comentar",
+    "comentario": "Escriba un comentario",
+    "conflito": "Otra persona modificó esta ocurrencia mientras usted editaba.",
+    "contador_one": "{{count}} ocurrencia requiere atención",
+    "contador_other": "{{count}} ocurrencias requieren atención",
+    "dados": "Datos",
+    "erro": {
+      "titulo": "Indique un título de al menos 3 letras.",
+      "dataFutura": "La fecha de la ocurrencia no puede ser futura.",
+      "prazo": "El plazo no puede ser anterior a la fecha de la ocurrencia.",
+      "retorno": "Describa el tratamiento para concluir.",
+      "dataConclusao": "Indique la fecha real de conclusión (entre la fecha de la ocurrencia y hoy).",
+      "fotoConclusao": "Incluya al menos una foto de la conclusión.",
+      "motivo": "Indique el motivo de la cancelación.",
+      "obraArea": "Elija la obra y el área."
+    },
+    "evento": {
+      "criada": "Ocurrencia registrada",
+      "comentario": "Comentario",
+      "alterada": "Modificó: {{campos}}",
+      "anexo": "Foto incluida ({{fase}})"
+    },
+    "fase": {
+      "registro": "registro",
+      "tratativa": "tratamiento",
+      "conclusao": "conclusión"
+    },
+    "filtro": {
+      "abertas": "Abiertas",
+      "vencidas": "Vencidas",
+      "minhas": "Conmigo",
+      "concluida": "Concluidas",
+      "cancelada": "Canceladas",
+      "todas": "Todas"
+    },
+    "foto": {
+      "registro": "Foto",
+      "tratativa": "Foto del tratamiento",
+      "conclusao": "Foto de la conclusión"
+    },
+    "fotoConclusaoExplica": "Obligatoria para concluir. Se envía con la conclusión, aun sin internet ahora.",
+    "fotos": "Fotos",
+    "fotosAoSalvar": "Hay fotos nuevas: toque Guardar para enviarlas con la ocurrencia.",
+    "gravidade": {
+      "baixa": "Baja",
+      "media": "Media",
+      "alta": "Alta",
+      "critica": "Crítica"
+    },
+    "historico": "Historial",
+    "kpi": {
+      "concluidas": "Concluidas",
+      "criticas": "Críticas abiertas",
+      "emAberto": "Abiertas",
+      "minhas": "Conmigo",
+      "noPrazo": "Concluidas en plazo",
+      "vencidas": "Vencidas"
+    },
+    "motivoCancelamento": "Motivo de la cancelación",
+    "naFila": "Cambios guardados en el dispositivo; se envían cuando haya internet.",
+    "naoEncontrada": "Ocurrencia no encontrada o sin acceso.",
+    "nenhuma": "Ninguna ocurrencia en este filtro.",
+    "nova": "Nueva ocurrencia",
+    "registrar": "Registrar ocurrencia",
+    "semFotos": "Ninguna foto.",
+    "somenteLeitura": "Puede seguir, pero no cambiar el avance.",
+    "status": {
+      "aberta": "Abierta",
+      "em_andamento": "En curso",
+      "concluida": "Concluida",
+      "cancelada": "Cancelada"
+    },
+    "tipo": {
+      "ocorrencia": "Ocurrencia",
+      "pendencia": "Pendiente"
+    },
+    "vencida": "Vencida"
+  },
+  "prod": {
+    "aprovado": "Aprobado",
+    "atividade": "Actividad",
+    "catalogo": "Catálogo de actividades",
+    "doDia": "Producción del día",
+    "editar": "Editar registro",
+    "editarAtividade": "Editar actividad",
+    "erroDatasMeta": "El término no puede ser antes del inicio.",
+    "erroQuantidade": "Indique una cantidad mayor que cero.",
+    "erroTorre": "Elija la torre.",
+    "erroTorreRepetida": "La torre {{torre}} ya tiene esta actividad registrada.",
+    "explicaAtividades": "Las actividades \"por torre\" cuentan una vez por torre. Sin meta, lo previsto es el número de torres de la obra.",
+    "inicio": "Inicio",
+    "jaLancada": "ya registrada",
+    "lancar": "Registrar producción",
+    "metas": "Metas por obra",
+    "noPeriodo": "En el período",
+    "novaAtividade": "Nueva actividad",
+    "periodo": "Período",
+    "porDia": "por día",
+    "porTorre": "por torre",
+    "porTorreExplica": "Registrada por torre (una vez por torre)",
+    "previsto": "Previsto",
+    "previstoAteHoje": "Previsto hasta hoy",
+    "quantidade": "Cantidad",
+    "realizado": "Realizado",
+    "ritmo": {
+      "adiantado": "Adelantado",
+      "no_ritmo": "En ritmo",
+      "atrasado": "Atrasado"
+    },
+    "semDados": "Sin metas ni registros en esta obra.",
+    "semLancamentos": "Ningún registro en este día.",
+    "semMeta": "Sin meta registrada para esta obra.",
+    "semMetaUsaTorres": "Sin meta: usa las {{n}} torres de la obra.",
+    "semTorres": "Esta obra aún no tiene torres registradas.",
+    "termino": "Término",
+    "torre": "Torre",
+    "torres": "Torres",
+    "ultimosDias": "Últimos {{n}} días",
+    "unidade": "Unidad"
   }
 }

@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ModeloRdo, Textos } from './modelo';
-import { linhasDoRegistro, resumoWhatsApp } from './modelo';
+import { aplicarConfig, linhasDoRegistro, resumoWhatsApp } from './modelo';
+import { configEfetiva } from './config';
 import { gerarPdf } from './pdf';
 import ptBR from '@/i18n/locales/pt-BR.json';
 import type { Esquema } from '@/lib/esquema';
@@ -72,5 +73,21 @@ describe('relatório do RDO', () => {
     expect(txt).toContain('*Pendências*: Meio Ambiente, Logística');
     expect(txt).toContain('Atividade Fundação; Torre T-001; Quantidade executada 12,5 m³');
     expect(txt).toContain('SSO — Segurança e Saúde Ocupacional: Aprovado - Sem ocorrência');
+  });
+
+  it('PDF v1.0 segue o modelo: título, 3 fotos por linha, produção, ocorrências, assinaturas e rodapé', () => {
+    const m = aplicarConfig({ ...modelo(), idioma: 'pt-BR',
+      config: configEfetiva({ titulo: 'Relatório Diário de Obra - Fiscalização', subtitulo: 'Frente de fundações', rodape: 'Documento controlado EDP',
+        fotos_por_linha: 3, assinaturas: ['Fiscal EDP', 'Construtora'], secoes: { historico: false } }),
+      producao: [
+        { area: 'Engenharia', atividade: 'Escavação de fundações', unidade: 'torre', torre: 'T-001', quantidade: 1, quantidadeTexto: '1', observacao: null },
+        { area: 'Engenharia', atividade: 'Lançamento de cabos', unidade: 'km', torre: null, quantidade: 2.5, quantidadeTexto: '2,5', observacao: null }],
+      ocorrencias: [{ tipo: 'Pendência', titulo: 'Falta de stub na T-002', categoria: 'Material', gravidade: 'Alta', gravidadeChave: 'alta', status: 'Aberta', area: 'Engenharia', prazo: '29/12/2026', responsavel: 'Construtora' }] });
+    const doc = gerarPdf(m, imagens, tx, false);
+    const bruto = doc.output();
+    for (const texto of ['Relatório Diário de Obra - Fiscalização', 'Frente de fundações', 'Produção do dia', 'Escavação de fundações', '2,5 km',
+      'Falta de stub na T-002', 'Fiscal EDP', 'Construtora', 'Documento controlado EDP', 'Foto 6 - Fotografias']) expect(bruto).toContain(texto);
+    expect(bruto).not.toContain('Histórico');
+    if (process.env.SALVAR_PDF_V1) writeFileSync(process.env.SALVAR_PDF_V1, Buffer.from(doc.output('arraybuffer')));
   });
 });

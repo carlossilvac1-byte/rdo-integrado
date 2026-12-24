@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, ClipboardList, CloudUpload, HardHat, Hourglass } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, CloudUpload, HardHat, Hourglass, Siren, TimerOff } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -9,6 +9,9 @@ import { useCadastros } from '@/features/rdo/hooks';
 import { corStatusRdo } from '@/features/rdo/status';
 import { diasAtras, hojeIso, listarAreasDosRdos, listarRdos, numeroRdo } from '@/lib/dados';
 import { useSync } from '@/offline/sync';
+import { useOcorrencias } from '@/features/ocorrencias/hooks';
+import { emAberto, vencida } from '@/lib/ocorrencias';
+import { podeEmAlgumaObra } from '@/lib/permissions';
 
 function Indicador({ icone: I, rotulo, valor, cor = 'text-marinho' }: { icone: typeof ClipboardList; rotulo: string; valor: number | string; cor?: string }) {
   return (
@@ -36,6 +39,10 @@ export default function Inicio() {
   const doDia = (rdos.data ?? []).filter((r) => r.data === hoje);
   const pendValid = (ras.data ?? []).filter((a) => a.status === 'pendente_validacao').length;
   const devolvidas = (ras.data ?? []).filter((a) => a.status === 'devolvido').length;
+  const oc = useOcorrencias();
+  const verOc = podeEmAlgumaObra(contexto, orgAtual, 'registro.ver');
+  const ocAbertas = oc.lista.filter(emAberto).length;
+  const ocVencidas = oc.lista.filter((o) => vencida(o, hoje)).length;
   const abertosAntigos = (rdos.data ?? []).filter((r) => r.status === 'em_preenchimento' && r.data < hoje).length;
 
   return (
@@ -44,13 +51,15 @@ export default function Inicio() {
       {sync.pendentes > 0 && (
         <Link to="/sincronizacao"><Aviso tipo={sync.estado === 'erro' ? 'erro' : 'info'}>{t('sync.pendentesAviso', { count: sync.pendentes })}</Aviso></Link>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Indicador icone={HardHat} rotulo={t('dash.obrasAtivas')} valor={ativas.length} />
         <Indicador icone={ClipboardList} rotulo={t('dash.rdosHoje')} valor={`${doDia.length}/${ativas.length}`} />
         <Indicador icone={Hourglass} rotulo={t('dash.pendentesValidacao')} valor={pendValid} cor="text-amber-600" />
         <Indicador icone={AlertTriangle} rotulo={t('dash.devolvidas')} valor={devolvidas} cor="text-red-600" />
         <Indicador icone={CheckCircle2} rotulo={t('dash.fechados30')} valor={(rdos.data ?? []).filter((r) => r.status === 'fechado').length} cor="text-green-700" />
         <Indicador icone={CloudUpload} rotulo={t('dash.naFila')} valor={sync.pendentes} cor={sync.pendentes ? 'text-amber-600' : 'text-marinho'} />
+        {verOc && <Link to="/ocorrencias"><Indicador icone={Siren} rotulo={t('dash.ocAbertas')} valor={ocAbertas} cor="text-amber-600" /></Link>}
+        {verOc && <Link to="/ocorrencias"><Indicador icone={TimerOff} rotulo={t('dash.ocVencidas')} valor={ocVencidas} cor={ocVencidas ? 'text-red-600' : 'text-marinho'} /></Link>}
       </div>
       {abertosAntigos > 0 && <Aviso tipo="erro">{t('dash.abertosAntigos', { count: abertosAntigos })}</Aviso>}
 

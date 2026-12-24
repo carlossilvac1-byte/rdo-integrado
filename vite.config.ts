@@ -41,6 +41,6 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     // Pacote único (~150 KB gzip): as telas precisam abrir sem internet.
-    build: { sourcemap: true, target: 'es2022', chunkSizeWarningLimit: 700 },
+    build: { sourcemap: true, target: 'es2022', chunkSizeWarningLimit: 900 },
   };
 });

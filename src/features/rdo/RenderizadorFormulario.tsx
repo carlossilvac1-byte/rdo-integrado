@@ -1,17 +1,12 @@
 import { Camera, FileText, LocateFixed, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Miniatura } from '@/components/Miniatura';
 import { textoI18n } from '@/i18n';
 import { ehAnexo, visivel, type Campo, type Dados, type Esquema } from '@/lib/esquema';
 
 export interface ArquivoExibido { id: string; url?: string; bytes?: ArrayBuffer; mime: string; pendente?: boolean }
 
-/** Foto guardada no aparelho: cria a URL temporária e a libera ao sair. */
-function Miniatura({ bytes, mime }: { bytes: ArrayBuffer; mime: string }) {
-  const url = useMemo(() => URL.createObjectURL(new Blob([bytes], { type: mime })), [bytes, mime]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return <img src={url} alt="" className="aspect-square w-full object-cover" />;
-}
 
 interface Props {
   esquema: Esquema;
