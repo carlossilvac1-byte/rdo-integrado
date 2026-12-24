@@ -4,9 +4,9 @@ import { campos, ehAnexo } from '@/lib/esquema';
 import { valorTexto } from '@/lib/valores';
 import { configEfetiva, type ConfigEfetiva } from './config';
 
-export interface LinhaRel { rotulo: string; valor: string }
+export interface LinhaRel { rotulo: string; valor: string; chave?: string; tipo?: string; itens?: string[] }
 export interface FotoRel { path: string; legenda: string; mime: string }
-export interface RegistroRel { formulario: string; versao: number; autor: string; linhas: LinhaRel[]; fotos: FotoRel[] }
+export interface RegistroRel { id?: string; formulario: string; versao: number; autor: string; linhas: LinhaRel[]; fotos: FotoRel[] }
 export interface AreaRel { chave?: string; nome: string; status: string; statusTexto: string; semOcorrencia: boolean; observacao: string | null; motivoDevolucao: string | null; registros: RegistroRel[]; semAtividade?: boolean }
 /** Condições do dia informadas por um fiscal (textos já traduzidos). */
 export interface CondicaoRel { area: string; fiscal: string; manha: string; tarde: string; condicao: string; efetivo: string; observacao: string | null }
@@ -67,7 +67,11 @@ export interface Textos { sim: string; nao: string; t: (chave: string, opcoes?: 
 export function linhasDoRegistro(esquema: Esquema, dados: Record<string, unknown>, rotulo: (c: Campo) => string,
   tx: Textos, estruturas: { id: string; numero: string }[]): LinhaRel[] {
   return campos(esquema).filter((c) => !ehAnexo(c.tipo))
-    .map((c) => ({ rotulo: rotulo(c), valor: valorTexto(c, dados[c.chave], tx.sim, tx.nao, estruturas) }))
+    .map((c) => {
+      const v = dados[c.chave];
+      return { rotulo: rotulo(c), valor: valorTexto(c, v, tx.sim, tx.nao, estruturas), chave: c.chave, tipo: c.tipo,
+        ...(c.tipo === 'selecao_multipla' && Array.isArray(v) ? { itens: v.map(String) } : {}) };
+    })
     .filter((l) => l.valor !== '');
 }
 
@@ -128,48 +132,90 @@ export function textoCondicao(c: CondicaoRel, tx: Textos): string {
     c.efetivo && `${tx.t('cond.efetivo')}: ${c.efetivo}`, c.observacao].filter(Boolean).join(' - ');
 }
 
-/**
- * Texto completo do relatório individual para WhatsApp: tudo o que o fiscal
- * lançou no dia, sem depender do andamento das outras áreas.
- */
+/** Texto do relatório individual para WhatsApp, no formato de informativo usado nos grupos de obra. */
 export function resumoIndividual(m: ModeloRdo, tx: Textos): string {
+  return informativoDia(m, tx);
+}
+
+// ------------------------------------------------------------------ informativo de campo (v1.3)
+const EMOJI_AREA: Record<string, string> = { sso: '🔵', engenharia: '🏗️', meio_ambiente: '🌱', infraestrutura: '🏠', qualidade: '✅', logistica: '🚚' };
+
+/** "SSO", "MEIO AMBIENTE"... (chave da área, curta como nos grupos). */
+export function rotuloArea(chave: string | undefined, nome: string): string {
+  return (chave ? chave.replace(/_/g, ' ') : nome).toUpperCase();
+}
+
+/** Rótulo sem a explicação entre parênteses; unidade curta vira sufixo do número ("Avanço (%)" -> 85%). */
+function rotuloCurto(l: LinhaRel): { rotulo: string; valor: string } {
+  const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(l.rotulo);
+  if (!m) return { rotulo: l.rotulo, valor: l.valor };
+  const unidade = m[2]!.trim();
+  const valor = l.tipo === 'numero' && unidade.length <= 4 ? `${l.valor}${unidade === '%' ? '' : ' '}${unidade}` : l.valor;
+  return { rotulo: m[1]!.trim(), valor };
+}
+
+const ehLocal = (l: LinhaRel) => l.tipo === 'estrutura' || l.chave === 'local' || l.chave === 'localizacao';
+
+/** Corpo de um registro: local e campos, com checklist em ✅ e listas em •. */
+export function corpoInformativo(r: RegistroRel, tx: Textos): string[] {
+  const out: string[] = [];
+  const local = r.linhas.filter(ehLocal).map((l) => l.valor).filter(Boolean);
+  if (local.length) out.push(`📌*${tx.t('inf.local')}:* ${local.join(' - ')}`);
+  for (const l of r.linhas.filter((x) => !ehLocal(x))) {
+    const { rotulo, valor } = rotuloCurto(l);
+    if (l.itens?.length) { out.push('', `🎯*${rotulo}:*`, ...l.itens.map((i) => `✅ ${i}`), ''); continue; }
+    const linhas = valor.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const icone = /^(lider|equipe|encarregado|responsavel)/.test(l.chave ?? '') ? '👷 ' : '';
+    if (linhas.length > 1) out.push(`${icone}*${rotulo}:*`, ...linhas.map((x) => (/^[•*-]/.test(x) ? `• ${x.replace(/^[•*-]\s*/, '')}` : `• ${x}`)));
+    else out.push(`${icone}*${rotulo}:* ${valor}`);
+  }
+  while (out.at(-1) === '') out.pop();
+  return out.filter((x, i, a) => !(x === '' && a[i - 1] === ''));
+}
+
+/** Um registro como mensagem própria (com as fotos dele), igual ao que o fiscal manda no grupo. */
+export function informativoRegistro(m: ModeloRdo, r: RegistroRel, tx: Textos): string {
+  const a = m.areas[0]!;
+  const em = EMOJI_AREA[a.chave ?? ''] ?? '🔵';
+  return [
+    `${em}*${tx.t('inf.informativo')} ${rotuloArea(a.chave, a.nome)}*${em}`, '',
+    `*${m.obraCodigo} - ${m.obraNome}*`,
+    ...corpoInformativo(r, tx), '',
+    `📆 *${tx.t('rel.data')}:* ${m.data}`,
+    `👤 *${tx.t('ind.fiscal')}:* ${m.individual?.escopo === 'area' ? r.autor : m.individual?.fiscal ?? r.autor}`,
+  ].join('\n');
+}
+
+/** Relatório do dia do fiscal: cabeçalho, condições, cada registro, produção e ocorrências. */
+export function informativoDia(m: ModeloRdo, tx: Textos): string {
   const ind = m.individual!;
   const a = m.areas[0];
   const c = m.config ?? configEfetiva(null);
+  const em = EMOJI_AREA[a?.chave ?? ''] ?? '🔵';
   const fmt = (v: number) => v.toLocaleString(m.idioma ?? 'pt-BR', { maximumFractionDigits: 3 });
-  const linhas = [
-    `*${tx.t(ind.escopo === 'meus' ? 'ind.tituloMeu' : 'ind.tituloArea')} - ${ind.area}*`,
-    `${m.obraCodigo} - ${m.obraNome}`,
-    `${tx.t('rel.data')}: ${m.data}${m.numero ? ` - RDO ${m.numero}` : ''}`,
-    `${tx.t('ind.fiscal')}: ${ind.fiscal}`,
-    `${tx.t('rel.status')}: ${a?.statusTexto ?? '-'}`,
+  const L: string[] = [
+    `${em}*${tx.t('inf.informativo')} ${rotuloArea(a?.chave, ind.area)}*${em}`, '',
+    `*${m.obraCodigo} - ${m.obraNome}*`,
+    `📆 *${tx.t('rel.data')}:* ${m.data}${m.numero ? ` - RDO ${m.numero}` : ''}`,
   ];
-  const cond = m.condicoes ?? [];
-  if (cond.length) {
-    linhas.push('', `*${tx.t('cond.titulo')}*`);
-    for (const x of cond) linhas.push(`${ind.escopo === 'area' ? `${x.fiscal}: ` : ''}${textoCondicao(x, tx)}`);
-  }
-  if (a?.semOcorrencia) linhas.push('', `${tx.t('area.semOcorrenciaDeclarada')}${a.observacao ? `: ${a.observacao}` : ''}`);
+  for (const x of m.condicoes ?? []) L.push(`🌤️ *${tx.t('cond.titulo')}${ind.escopo === 'area' ? ` (${x.fiscal})` : ''}:* ${textoCondicao(x, tx)}`);
+  if (a?.semOcorrencia) L.push('', `${tx.t('area.semOcorrenciaDeclarada')}${a.observacao ? `: ${a.observacao}` : ''}`);
   const regs = a?.registros ?? [];
-  if (regs.length) {
-    linhas.push('', `*${tx.t('area.registros')}* (${regs.length})`);
-    regs.forEach((r, i) => {
-      linhas.push(`${i + 1}. ${r.formulario}${ind.escopo === 'area' ? ` - ${r.autor}` : ''}`);
-      for (const l of r.linhas) linhas.push(`   ${l.rotulo}: ${l.valor}`);
-      if (r.fotos.length) linhas.push(`   ${tx.t('rel.fotosN', { count: r.fotos.length })}`);
-    });
-  }
+  regs.forEach((r, i) => {
+    L.push('', regs.length > 1 ? `*${i + 1}) ${r.formulario}*` : `*${r.formulario}*`);
+    L.push(...corpoInformativo(r, tx));
+    if (ind.escopo === 'area') L.push(`👤 ${r.autor}`);
+  });
   const prod = resumoProducao(m.producao ?? []);
   if (c.secoes.producao && prod.length) {
-    linhas.push('', `*${tx.t('prod.doDia')}*`, ...prod.map((p) => `• ${p.atividade}: ${p.torres.length ? `${p.torres.join(', ')} (${p.torres.length} ${p.unidade})` : `${fmt(p.total)} ${p.unidade}`}`));
+    L.push('', `🏗️ *${tx.t('prod.doDia')}*`, ...prod.map((p) => `• ${p.atividade}: ${p.torres.length ? `${p.torres.join(', ')} (${p.torres.length} ${p.unidade})` : `${fmt(p.total)} ${p.unidade}`}`));
   }
   const ocs = m.ocorrencias ?? [];
   if (c.secoes.ocorrencias && ocs.length) {
-    linhas.push('', `*${tx.t('menu.ocorrencias')}* (${ocs.length})`,
+    L.push('', `⚠️ *${tx.t('menu.ocorrencias')}*`,
       ...ocs.map((o) => `• [${o.gravidade}] ${o.tipo}: ${o.titulo} - ${o.status}${o.responsavel ? ` - ${o.responsavel}` : ''}${o.prazo ? ` - ${tx.t('oc.campo.prazo')} ${o.prazo}` : ''}`));
   }
-  if (!regs.length && !prod.length && !ocs.length && !cond.length && !a?.semOcorrencia) linhas.push('', tx.t('ind.vazio'));
-  if (ind.naFila > 0) linhas.push('', `_${tx.t('ind.naFila', { count: ind.naFila })}_`);
-  linhas.push('', `_${tx.t('rel.geradoPor')} ${m.emitidoEm}_`);
-  return linhas.join('\n');
+  if (!regs.length && !prod.length && !ocs.length && !(m.condicoes ?? []).length && !a?.semOcorrencia) L.push('', tx.t('ind.vazio'));
+  L.push('', `👤 *${tx.t('ind.fiscal')}:* ${ind.escopo === 'meus' ? ind.fiscal : tx.t('ind.todosFiscais')}`);
+  return L.join('\n');
 }

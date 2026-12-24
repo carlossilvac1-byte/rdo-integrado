@@ -63,9 +63,10 @@ afterAll(async () => { await pool.end(); });
 let regId: string; let rdoId: string;
 
 describe('formulários padrão', () => {
-  it('organização nasce com 6 formulários publicados (versão 1), válidos', async () => {
+  it('organização nasce com 8 formulários publicados (6 das áreas + 2 informativos de campo), versão 1', async () => {
     const f = await asUser(C.tec.id, `select chave, (select numero from formulario_versoes v where v.id = versao_publicada_id) n from formularios where organizacao_id=$1 order by chave`, [C.org]);
-    expect(f).toHaveLength(6);
+    expect(f).toHaveLength(8);
+    expect(f.map((x) => x.chave)).toEqual(expect.arrayContaining(['informativo_sso', 'informativo_frente']));
     expect(f.every((x) => x.n === 1)).toBe(true);
   });
 });

@@ -785,5 +785,24 @@
     "rdoNaoAberto": "Aún no abierto en el servidor",
     "vazio": "Ningún registro en el día.",
     "dicaPainel": "Su informe del día (PDF y WhatsApp) está dentro de cada área, en la tarjeta \"Informe del día\". El RDO General lo ven el administrador y los perfiles autorizados."
+  },
+  "inf": {
+    "informativo": "INFORME",
+    "local": "Lugar"
+  },
+  "comp": {
+    "titulo": "Enviar informe",
+    "copiar": "Copiar texto",
+    "compartilhar": "Compartir en WhatsApp",
+    "copiado": "Texto copiado.",
+    "textoCopiadoJunto": "El texto también quedó copiado: si WhatsApp envía solo las fotos, péguelo en el pie de foto.",
+    "semArquivos": "Este dispositivo no permite adjuntar fotos desde el navegador: se envió el texto; adjunte las fotos desde la galería.",
+    "falhou": "No se pudo abrir el menú de compartir. Use \"Copiar texto\" y péguelo en WhatsApp.",
+    "preparando": "Preparando fotos…",
+    "fotos_one": "Se adjuntará {{count}} foto",
+    "fotos_other": "Se adjuntarán {{count}} fotos",
+    "fotosFaltando_one": "{{count}} no disponible sin internet",
+    "fotosFaltando_other": "{{count}} no disponibles sin internet",
+    "registro": "Enviar este registro con las fotos"
   }
 }

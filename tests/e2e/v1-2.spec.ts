@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { AREA_ENG, AREA_SSO, OBRA, abrirRdo, dataHoje, entrarLogado as entrar, simularSupabase } from './supabase-simulado';
+import { AREA_ENG, AREA_SSO, OBRA, VERSAO_ENG, abrirRdo, dataHoje, entrarLogado as entrar, simularSupabase } from './supabase-simulado';
 
 /** Sem compartilhamento nativo: o PDF baixa e o WhatsApp abre por link (capturado aqui). */
 async function capturarCompartilhamento(page: Page) {
@@ -53,13 +53,16 @@ test.describe('relatório individual do fiscal', () => {
     await expect(page.getByTestId('lista-producao')).toContainText('Torre T-001');
 
     await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click();
-    await expect.poll(() => textoWhatsApp(page)).toContain('Relatório individual do fiscal - Engenharia');
+    await expect(page.getByTestId('previa-informativo')).toContainText('INFORMATIVO ENGENHARIA');
+    await page.getByRole('button', { name: 'Compartilhar no WhatsApp' }).click();
+    await expect.poll(() => textoWhatsApp(page)).toContain('*INFORMATIVO ENGENHARIA*');
     const txt = await textoWhatsApp(page);
-    expect(txt).toContain('Fiscal: Carlos Teste');
-    expect(txt).toContain('Clima manhã: Bom - Clima tarde: Chuva - Praticável em parte - Efetivo: 13 - Chuva às 15h');
+    expect(txt).toContain('*TN13 - Lote 13*');
+    expect(txt).toContain('👤 *Fiscal:* Carlos Teste');
+    expect(txt).toContain('🌤️ *Condições do dia:* Clima manhã: Bom - Clima tarde: Chuva - Praticável em parte - Efetivo: 13 - Chuva às 15h');
     expect(txt).toContain('Escavação de fundações: T-001');
-    expect(txt).toContain('2 itens ainda não enviados');
     expect(txt).not.toContain('Áreas aprovadas');
+    await page.keyboard.press('Escape');
 
     const baixa = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Gerar PDF' }).click();
@@ -115,7 +118,40 @@ test.describe('RDO Geral sem travar', () => {
     await page.getByRole('button', { name: 'Área inteira' }).click();
     await expect(page.getByRole('button', { name: 'Área inteira' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click();
-    await expect.poll(() => textoWhatsApp(page)).toContain('Relatório da área - Engenharia');
-    expect(await textoWhatsApp(page)).toContain('Nenhum lançamento no dia.');
+    await page.getByRole('button', { name: 'Compartilhar no WhatsApp' }).click();
+    await expect.poll(() => textoWhatsApp(page)).toContain('*INFORMATIVO ENGENHARIA*');
+    const txt = await textoWhatsApp(page);
+    expect(txt).toContain('Nenhum lançamento no dia.');
+    expect(txt).toContain('👤 *Fiscal:* Todos os fiscais da área');
+  });
+
+  test('um registro vira uma mensagem com as fotos dele anexadas', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __share: { text?: string; files?: number; nomes?: string[] }[] };
+      w.__share = [];
+      Object.defineProperty(navigator, 'canShare', { value: (d: { files?: File[] }) => Boolean(d.files?.length), configurable: true });
+      Object.defineProperty(navigator, 'share', { value: async (d: { text?: string; files?: File[] }) => { w.__share.push({ text: d.text, files: d.files?.length ?? 0, nomes: d.files?.map((f) => f.name) }); }, configurable: true });
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => undefined }, configurable: true });
+    });
+    const sim = await simularSupabase(page, 'admin');
+    const rdo = abrirRdo(sim.estado, OBRA, dataHoje());
+    const T = sim.estado.tabelas;
+    const ra = T.rdo_areas!.find((x) => x.area_id === AREA_ENG);
+    ra.status = 'em_preenchimento';
+    T.registros!.push({ id: 'reg-1', rdo_id: rdo, rdo_area_id: ra.id, area_id: AREA_ENG, formulario_versao_id: VERSAO_ENG, revisao: 1, autor_id: 'outro',
+      dados: { atividade: 'Fundação', quantidade_executada: 4, unidade: 'm³', efetivo: 7 }, criado_em: '2026-12-24T12:00:00Z', atualizado_em: '2026-12-24T12:00:00Z', excluido_em: null });
+    T.anexos!.push({ id: 'anx-1', registro_id: 'reg-1', campo_chave: 'fotos', storage_path: 'org/x/obra/y/registro/reg-1/f1.jpg', mime: 'image/jpeg', bytes: 1000, excluido_em: null });
+    await entrar(page);
+    await page.goto(`/#/rdo/${OBRA}/${dataHoje()}/area/${AREA_ENG}`);
+    await page.getByRole('button', { name: 'Enviar este registro com as fotos' }).click();
+    await expect(page.getByTestId('fotos-informativo')).toHaveText(/1 foto será anexada/);
+    await expect(page.getByTestId('previa-informativo')).toContainText('*Atividade:* Fundação');
+    await page.getByRole('button', { name: 'Compartilhar no WhatsApp' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __share: unknown[] }).__share.length)).toBe(1);
+    const [enviado] = await page.evaluate(() => (window as unknown as { __share: { text: string; files: number; nomes: string[] }[] }).__share);
+    expect(enviado!.files).toBe(1);
+    expect(enviado!.nomes).toEqual(['foto_01.jpg']);
+    expect(enviado!.text).toMatch(/^🏗️\*INFORMATIVO ENGENHARIA\*🏗️/);
+    await expect(page.getByText('O texto também ficou copiado')).toBeVisible();
   });
 });

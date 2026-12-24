@@ -785,5 +785,24 @@
     "rdoNaoAberto": "Not yet opened on the server",
     "vazio": "No entries today.",
     "dicaPainel": "Your daily report (PDF and WhatsApp) is inside each area, in the \"Daily report\" card. The general report is seen by the administrator and authorized profiles."
+  },
+  "inf": {
+    "informativo": "BULLETIN",
+    "local": "Place"
+  },
+  "comp": {
+    "titulo": "Send bulletin",
+    "copiar": "Copy text",
+    "compartilhar": "Share on WhatsApp",
+    "copiado": "Text copied.",
+    "textoCopiadoJunto": "The text is also copied: if WhatsApp sends only the photos, paste it as the caption.",
+    "semArquivos": "This device cannot attach photos from the browser: the text was sent; attach the photos from the gallery.",
+    "falhou": "Could not open sharing. Use \"Copy text\" and paste it in WhatsApp.",
+    "preparando": "Preparing photos…",
+    "fotos_one": "{{count}} photo will be attached",
+    "fotos_other": "{{count}} photos will be attached",
+    "fotosFaltando_one": "{{count}} unavailable offline",
+    "fotosFaltando_other": "{{count}} unavailable offline",
+    "registro": "Send this record with its photos"
   }
 }

@@ -174,3 +174,15 @@ describe('consolidação sem travar', () => {
     expect(await rdoDe(data)).toMatchObject({ status: 'consolidado', parcial: true });
   });
 });
+
+describe('informativos de campo (v1.3)', () => {
+  it('formulário Informativo SSO valida checklist e desvio no envio', async () => {
+    const [{ id: v }] = await asAdmin(`select versao_publicada_id as id from formularios where organizacao_id=$1 and chave='informativo_sso'`, [C.org]);
+    const [{ r: erros }] = await asAdmin(`select privado.validar_dados(esquema, $2::jsonb, $3, '{"fotos":1}'::jsonb) r from formulario_versoes where id=$1`,
+      [v, JSON.stringify({ atividade: 'Reaterro', empresa: 'Empresa X', inspecoes: ['Verificação da APR'], houve_desvio: true }), C.obra]);
+    expect(erros.join(' ')).toMatch(/Desvio encontrado/);
+    const [{ r: ok }] = await asAdmin(`select privado.validar_dados(esquema, $2::jsonb, $3, '{"fotos":2}'::jsonb) r from formulario_versoes where id=$1`,
+      [v, JSON.stringify({ atividade: 'Reaterro', empresa: 'Empresa X', inspecoes: ['Verificação da APR', 'Inspeção visual dos EPIs'], houve_desvio: false }), C.obra]);
+    expect(ok).toEqual([]);
+  });
+});

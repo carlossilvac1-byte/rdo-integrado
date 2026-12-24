@@ -5,7 +5,7 @@ import { bancoLocal } from '@/offline/db';
 import { montarModeloIndividual, textoCondicoes, type EntradaIndividual } from './individual';
 import { campos } from '@/lib/esquema';
 import { supabase } from '@/lib/supabase';
-import { aplicarConfig, linhasDoRegistro, resumoIndividual, resumoWhatsApp, type ModeloRdo, type Textos } from './modelo';
+import { aplicarConfig, linhasDoRegistro, resumoWhatsApp, type ModeloRdo, type Textos } from './modelo';
 import { configEfetiva, modeloVigente, obterModelos } from './config';
 import { obterAtividades } from '@/lib/producao';
 import type { ImagemRel } from './pdf';
@@ -111,10 +111,10 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
   });
 }
 
-/** Reduz a foto para o PDF (lado maior 1000 px, JPEG). */
-async function reduzir(blob: Blob): Promise<ImagemRel> {
+/** Reduz a foto (padrão: lado maior 1000 px para o PDF), em JPEG. */
+async function reduzir(blob: Blob, lado = 1000): Promise<ImagemRel> {
   const bmp = await createImageBitmap(blob);
-  const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, lado / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
@@ -201,8 +201,37 @@ export async function baixarPdfIndividual(e: EntradaIndividual) {
   await entregarPdf(doc, nome, `${modelo.individual!.area} - ${modelo.data}`);
 }
 
-export async function compartilharIndividual(e: EntradaIndividual) {
-  const tx = textos(e.idioma);
-  const m = montarModeloIndividual(e, tx);
-  await entregarTexto(resumoIndividual(m, tx), `${m.individual!.area} - ${m.data}`);
+/**
+ * Fotos como arquivos para anexar no compartilhamento (lado maior 1600 px).
+ * Do aparelho funciona sem internet; as do servidor precisam de conexão.
+ */
+export async function arquivosDasFotos(paths: string[], limite = 10): Promise<{ arquivos: File[]; faltando: number }> {
+  const lista = paths.slice(0, limite);
+  const arquivos: (File | null)[] = new Array(lista.length).fill(null);
+  const remotos = lista.filter((p) => !p.startsWith('local:'));
+  const urls = remotos.length && navigator.onLine ? await urlsAssinadas(remotos).catch(() => ({} as Record<string, string>)) : {};
+  await Promise.all(lista.map(async (p, i) => {
+    try {
+      let blob: Blob | null = null;
+      if (p.startsWith('local:')) { const f = await bancoLocal.fotos.get(p.slice(6)); if (f) blob = new Blob([f.bytes], { type: f.mime }); }
+      else if (urls[p]) blob = await (await fetch(urls[p]!)).blob();
+      if (!blob) return;
+      const im = await reduzir(blob, 1600);
+      const bin = await (await fetch(im.dataUrl)).blob();
+      arquivos[i] = new File([bin], `foto_${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' });
+    } catch { /* indisponível */ }
+  }));
+  const ok = arquivos.filter((x): x is File => x !== null);
+  return { arquivos: ok, faltando: paths.length - ok.length };
+}
+
+/** Compartilha texto + fotos (WhatsApp escolhido no menu do aparelho); sem suporte a arquivos, só o texto. */
+export async function compartilharTextoEFotos(texto: string, arquivos: File[], titulo: string): Promise<'arquivos' | 'texto' | 'link'> {
+  if (arquivos.length && navigator.canShare?.({ files: arquivos, text: texto })) {
+    await navigator.share({ files: arquivos, text: texto, title: titulo });
+    return 'arquivos';
+  }
+  if (navigator.share) { await navigator.share({ text: texto, title: titulo }); return 'texto'; }
+  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+  return 'link';
 }

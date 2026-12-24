@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 1.3.0 — Informativos de campo para WhatsApp (24/12/2026)
+- Texto do WhatsApp no formato dos informativos que os fiscais já mandam nos grupos: cabeçalho da área
+  ("🔵 INFORMATIVO SSO"), obra, local/torre, campos em negrito, checklist em ✅, atividades em lista,
+  avanço em %, líder/equipe, data e fiscal.
+- **Um registro = uma mensagem com as fotos dele**: botão de compartilhar em cada registro da área. As fotos
+  vão anexadas (até 10, reduzidas), pelo menu do aparelho; o texto fica copiado para colar na legenda caso o
+  WhatsApp envie só as fotos. Prévia antes de enviar e botão "Copiar texto".
+- "Enviar por WhatsApp" do Relatório do dia também mostra a prévia e anexa as fotos.
+- Novos formulários padrão (não alteram os existentes): **Informativo SSO (inspeção de frente)** — atividade,
+  empresa, torre/local, checklist de inspeção (APR, DDS, PT, EPIs, ferramental, máquinas, isolamento, altura,
+  talude/escoramento, área de vivência), desvio e ação, líder da equipe, fotos; e **Informativo de frente
+  (acompanhamento)** em Engenharia — torre/local, atividades uma por linha, situação, avanço %, motivo de
+  paralisação, equipe, empresa, fotos. Editáveis no construtor.
+- Banco: migration 1700 (formulários informativos); script `atualizar-v1.3.sql`.
+
 ## 1.2.0 — Relatório individual do fiscal (24/12/2026)
 - **Relatório do dia por fiscal**: na tela de cada área, PDF e texto para WhatsApp com o que o fiscal lançou
   (condições do dia, registros com fotos, produção e ocorrências). Montado no aparelho: funciona sem internet,

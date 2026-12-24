@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Esquema } from '@/lib/esquema';
 import { montarModeloIndividual, type EntradaIndividual } from './individual';
-import { progressoAreas, resumoIndividual, resumoWhatsApp, type ModeloRdo } from './modelo';
+import { informativoRegistro, progressoAreas, resumoIndividual, resumoWhatsApp, type ModeloRdo } from './modelo';
 import { gerarPdf } from './pdf';
 
 const tx = { sim: 'Sim', nao: 'Não', t: (k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k) };
@@ -69,17 +69,19 @@ describe('relatório individual (v1.2)', () => {
     expect(m.condicoes!.map((c) => c.fiscal)).toEqual(['Fiscal A', 'Fiscal B']);
   });
 
-  it('WhatsApp: texto completo do fiscal, sem depender das outras áreas', () => {
+  it('WhatsApp: informativo do dia do fiscal, sem depender das outras áreas', () => {
     const txt = resumoIndividual(montarModeloIndividual(entrada(), tx), tx);
-    expect(txt).toContain('*ind.tituloMeu - Engenharia*');
-    expect(txt).toContain('ind.fiscal: Fiscal A');
-    expect(txt).toContain('   Atividade: Armação 2/1');
-    expect(txt).toContain('   Efetivo: 5');
-    expect(txt).toContain('cond.manha: cond.clima.bom - cond.tarde: cond.clima.chuva - cond.condicaoOp.parcial - cond.efetivo: 13 - Chuva às 15h');
+    expect(txt.split('\n')[0]).toBe('🏗️*inf.informativo ENGENHARIA*🏗️');
+    expect(txt).toContain('*TN99 - Lote teste*');
+    expect(txt).toContain('📆 *rel.data:* 24/12/2026 - RDO TN99-0001');
+    expect(txt).toContain('🌤️ *cond.titulo:* cond.manha: cond.clima.bom - cond.tarde: cond.clima.chuva - cond.condicaoOp.parcial - cond.efetivo: 13 - Chuva às 15h');
+    expect(txt).toContain('*Atividade:* Armação 2/1');
+    expect(txt).toContain('*Efetivo:* 5');
     expect(txt).toContain('Falta de stub');
-    expect(txt).toContain('ind.naFila:{"count":2}');
+    expect(txt).toContain('👤 *ind.fiscal:* Fiscal A');
     expect(txt).not.toContain('Escavação 3/1');
     expect(txt).not.toContain('rel.areasAprovadas');
+    expect(txt).not.toContain('ind.naFila');   // assunto interno do app, não vai para o grupo
   });
 
   it('dia sem lançamentos gera aviso em vez de texto vazio', () => {
@@ -98,6 +100,45 @@ describe('relatório individual (v1.2)', () => {
     expect(bruto).not.toContain('rel.situacaoAreas');
     expect(bruto).not.toContain('rel.historico');
     expect(bruto).toContain('rel.fotosIndisponiveis');   // foto local não carregada no teste: aviso, sem travar
+  });
+});
+
+describe('informativo de um registro (modelos usados nos grupos)', () => {
+  const campo = (chave: string, tipo: string, rotulo: string, extra: object = {}) => ({ chave, tipo, rotulo: { 'pt-BR': rotulo }, ...extra });
+  const modeloCom = (area: string, nomeArea: string, esq: object, dados: Record<string, unknown>) => montarModeloIndividual(entrada({
+    area: { chave: area, nome: { 'pt-BR': nomeArea } }, obra: { codigo: 'LT05', nome: 'LT 230 kV Exemplo' }, dataTexto: '17/12/2026',
+    registros: [{ id: 'x', versao: 'vx', dados, autorId: 'eu' }], fotos: [],
+    versoes: { vx: { numero: 1, esquema: { secoes: [{ chave: 's', titulo: {}, campos: esq }] } as unknown as Esquema, formulario: { 'pt-BR': 'Informativo' } } },
+  }), tx);
+
+  it('SSO: checklist em ✅, empresa, líder e local, como no grupo', () => {
+    const m = modeloCom('sso', 'SSO', [
+      campo('atividade', 'texto', 'Atividade'), campo('empresa', 'texto', 'Empresa'), campo('torre', 'estrutura', 'Torre / estrutura'),
+      campo('local', 'texto', 'Local'), campo('inspecoes', 'selecao_multipla', 'Inspeção de SSO', { opcoes: ['Verificação da APR', 'Verificação do DDS'] }),
+      campo('lider', 'texto', 'Líder de equipe da empresa')],
+      { atividade: 'Reaterro e compactação de pré-moldados', empresa: 'Empresa X', torre: 'e1', local: 'Acesso pela estrada vicinal',
+        inspecoes: ['Verificação da APR', 'Verificação do DDS'], lider: 'Encarregado Exemplo' });
+    const txt = informativoRegistro(m, m.areas[0]!.registros[0]!, tx);
+    expect(txt).toBe([
+      '🔵*inf.informativo SSO*🔵', '', '*LT05 - LT 230 kV Exemplo*',
+      '📌*inf.local:* 1/1 - Acesso pela estrada vicinal',
+      '*Atividade:* Reaterro e compactação de pré-moldados', '*Empresa:* Empresa X', '',
+      '🎯*Inspeção de SSO:*', '✅ Verificação da APR', '✅ Verificação do DDS', '',
+      '👷 *Líder de equipe da empresa:* Encarregado Exemplo', '',
+      '📆 *rel.data:* 17/12/2026', '👤 *ind.fiscal:* Fiscal A',
+    ].join('\n'));
+  });
+
+  it('Engenharia/subestação: atividades uma por linha viram lista; avanço com %', () => {
+    const m = modeloCom('engenharia', 'Engenharia', [
+      campo('torre', 'estrutura', 'Torre / estrutura'), campo('atividades', 'texto_longo', 'Atividades (uma por linha, com % se em andamento)'),
+      campo('situacao', 'selecao', 'Situação', { opcoes: ['Concluído', 'Em andamento'] }), campo('percentual', 'numero', 'Avanço (%)'), campo('equipe', 'texto', 'Equipe / encarregado')],
+      { torre: 'e2', atividades: 'Montagem mecânica das chaves\n- Armários de comando: 85%', situacao: 'Em andamento', percentual: 85, equipe: 'Equipe A' });
+    const txt = informativoRegistro(m, m.areas[0]!.registros[0]!, tx);
+    expect(txt).toContain('📌*inf.local:* 2/1');
+    expect(txt).toContain('*Atividades:*\n• Montagem mecânica das chaves\n• Armários de comando: 85%');
+    expect(txt).toContain('*Avanço:* 85%');
+    expect(txt).toContain('👷 *Equipe / encarregado:* Equipe A');
   });
 });
 

@@ -66,7 +66,7 @@ export function montarModeloIndividual(e: EntradaIndividual, tx: Textos): Modelo
   const registros = filtra(e.registros, (r) => r.autorId).filter((r) => e.versoes[r.versao]).map((r) => {
     const v = e.versoes[r.versao]!;
     return {
-      formulario: texto(v.formulario, e.idioma), versao: v.numero, autor: nomePessoa(r.autorId),
+      id: r.id, formulario: texto(v.formulario, e.idioma), versao: v.numero, autor: nomePessoa(r.autorId),
       linhas: linhasDoRegistro(v.esquema, r.dados, (c) => texto(c.rotulo, e.idioma), tx, e.estruturas),
       fotos: e.fotos.filter((f) => f.registroId === r.id).map((f) => ({
         path: f.chave, mime: f.mime, legenda: texto(campos(v.esquema).find((c) => c.chave === f.campo)?.rotulo, e.idioma),

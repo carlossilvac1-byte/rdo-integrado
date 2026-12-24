@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Eye, FileDown, MessageCircle, Plus, Send, Siren, Undo2, FileX } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Eye, FileDown, MessageCircle, Share2, Plus, Send, Siren, Undo2, FileX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -16,7 +16,10 @@ import { obterVersao } from '@/lib/dados';
 import { useAtividades, useCadastros, useCondicoesLocais, useCondicoesServidor, useEstruturas, useFluxos, useLocais, useProducaoLocal, useProducaoServidor, useRdoDia, useRegistrosServidor, useTorresLancadas } from './hooks';
 import { CondicoesDia } from './CondicoesDia';
 import { useOcorrencias, usePessoasDaObra } from '@/features/ocorrencias/hooks';
-import { baixarPdfIndividual, compartilharIndividual, precarregarPdf } from '@/features/relatorios/compartilhar';
+import { baixarPdfIndividual, precarregarPdf, textos } from '@/features/relatorios/compartilhar';
+import { CompartilharModal, type Envio } from '@/features/relatorios/CompartilharModal';
+import { montarModeloIndividual } from '@/features/relatorios/individual';
+import { informativoRegistro, resumoIndividual } from '@/features/relatorios/modelo';
 import { modeloVigente, obterModelos } from '@/features/relatorios/config';
 import type { EntradaIndividual } from '@/features/relatorios/individual';
 import type { CondicoesDados } from '@/offline/db';
@@ -55,6 +58,7 @@ export default function AreaDia() {
   const [ocupado, setOcupado] = useState(false);
   const [escopo, setEscopo] = useState<'meus' | 'area'>('meus');
   const [gerando, setGerando] = useState<'' | 'pdf' | 'whatsapp'>('');
+  const [envio, setEnvio] = useState<Envio | null>(null);
   const condServidor = useCondicoesServidor(obra, data);
   const condLocais = useCondicoesLocais(obra, data);
   const oc = useOcorrencias();
@@ -151,9 +155,28 @@ export default function AreaDia() {
     setErro(''); setGerando(tipo);
     try {
       const e = await entradaRelatorio();
-      if (tipo === 'pdf') await baixarPdfIndividual(e); else await compartilharIndividual(e);
+      if (tipo === 'pdf') await baixarPdfIndividual(e);
+      else {
+        const tx = textos(lng);
+        const m = montarModeloIndividual(e, tx);
+        setEnvio({ titulo: `${m.individual!.area} - ${m.data}`, texto: resumoIndividual(m, tx),
+          fotos: m.areas.flatMap((x) => x.registros.flatMap((r) => r.fotos.map((f) => f.path))) });
+      }
     } catch (e) { setErro(mensagemDeErro(e)); }
     setGerando('');
+  }
+
+  /** Um registro = uma mensagem com as fotos dele (como os informativos dos grupos). */
+  async function compartilharRegistro(id: string) {
+    setErro('');
+    try {
+      const tx = textos(lng);
+      const e = await entradaRelatorio();
+      const m = montarModeloIndividual({ ...e, escopo: verArea ? 'area' : 'meus' }, tx);
+      const r = m.areas[0]?.registros.find((x) => x.id === id);
+      if (!r) return;
+      setEnvio({ titulo: `${r.formulario} - ${m.data}`, texto: informativoRegistro(m, r, tx), fotos: r.fotos.map((f) => f.path) });
+    } catch (e) { setErro(mensagemDeErro(e)); }
   }
 
   async function recarregar() {
@@ -236,8 +259,8 @@ export default function AreaDia() {
               const nFotos = (servidor.data?.anexos ?? []).filter((x) => x.registro_id === r.id).length + fotos.filter((f) => f.registro_id === r.id).length;
               const st = r.local?.status;
               return (
-                <li key={r.id}>
-                  <Link to={`/rdo/${obra}/${data}/area/${area}/registro/${r.id}`} className="flex items-center justify-between gap-2 rounded-lg bg-fundo p-3">
+                <li key={r.id} className="flex items-stretch gap-1">
+                  <Link to={`/rdo/${obra}/${data}/area/${area}/registro/${r.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-fundo p-3">
                     <div className="min-w-0 text-sm">
                       <div className="font-semibold text-marinho">{nomeForm(r.versao)}</div>
                       {resumo.map((l) => <div key={l} className="truncate text-slate-600">{l}</div>)}
@@ -250,6 +273,10 @@ export default function AreaDia() {
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
                   </Link>
+                  <button type="button" onClick={() => void compartilharRegistro(r.id)} aria-label={t('comp.registro')} title={t('comp.registro')}
+                    className="flex w-11 shrink-0 items-center justify-center rounded-lg bg-fundo text-verde hover:bg-verde/10">
+                    <Share2 className="h-5 w-5" aria-hidden />
+                  </button>
                 </li>
               );
             })}
@@ -303,6 +330,8 @@ export default function AreaDia() {
         {naFila > 0 && <p className="mt-2 text-xs text-amber-700">{t('ind.naFila', { count: naFila })}</p>}
         {!online && <p className="mt-2 text-xs text-slate-500">{t('ind.offline')}</p>}
       </Cartao>
+
+      <CompartilharModal envio={envio} aoFechar={() => setEnvio(null)} />
 
       <Modal aberto={modo !== null} aoFechar={() => setModo(null)}
         titulo={modo === 'novo' ? t('area.escolhaFormulario') : modo ? t(`area.modal.${modo}`) : ''}
