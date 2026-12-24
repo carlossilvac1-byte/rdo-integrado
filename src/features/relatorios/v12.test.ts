@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Esquema } from '@/lib/esquema';
 import { montarModeloIndividual, type EntradaIndividual } from './individual';
-import { informativoRegistro, progressoAreas, resumoIndividual, resumoWhatsApp, type ModeloRdo } from './modelo';
+import { corpoInformativo, informativoRegistro, progressoAreas, resumoIndividual, resumoWhatsApp, type ModeloRdo } from './modelo';
 import { gerarPdf } from './pdf';
 
 const tx = { sim: 'Sim', nao: 'Não', t: (k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k) };
@@ -139,6 +139,7 @@ describe('informativo de um registro (modelos usados nos grupos)', () => {
     expect(txt).toContain('*Atividades:*\n• Montagem mecânica das chaves\n• Armários de comando: 85%');
     expect(txt).toContain('*Avanço:* 85%');
     expect(txt).toContain('👷 *Equipe / encarregado:* Equipe A');
+    expect(corpoInformativo({ formulario: 'f', versao: 1, autor: 'a', fotos: [], linhas: [{ rotulo: 'Houve desvio?', valor: 'Não', tipo: 'sim_nao' }] }, tx)).toEqual(['*Houve desvio?* Não']);
   });
 });
 

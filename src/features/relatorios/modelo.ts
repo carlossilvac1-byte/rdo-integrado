@@ -162,12 +162,15 @@ export function corpoInformativo(r: RegistroRel, tx: Textos): string[] {
   const local = r.linhas.filter(ehLocal).map((l) => l.valor).filter(Boolean);
   if (local.length) out.push(`📌*${tx.t('inf.local')}:* ${local.join(' - ')}`);
   for (const l of r.linhas.filter((x) => !ehLocal(x))) {
-    const { rotulo, valor } = rotuloCurto(l);
-    if (l.itens?.length) { out.push('', `🎯*${rotulo}:*`, ...l.itens.map((i) => `✅ ${i}`), ''); continue; }
+    const curto = rotuloCurto(l);
+    const valor = curto.valor;
+    const rotulo = curto.rotulo.replace(/:$/, '');
+    const dp = rotulo.endsWith('?') ? '' : ':';   // "Houve desvio? Não", sem "?:"
+    if (l.itens?.length) { out.push('', `🎯*${rotulo}${dp}*`, ...l.itens.map((i) => `✅ ${i}`), ''); continue; }
     const linhas = valor.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     const icone = /^(lider|equipe|encarregado|responsavel)/.test(l.chave ?? '') ? '👷 ' : '';
-    if (linhas.length > 1) out.push(`${icone}*${rotulo}:*`, ...linhas.map((x) => (/^[•*-]/.test(x) ? `• ${x.replace(/^[•*-]\s*/, '')}` : `• ${x}`)));
-    else out.push(`${icone}*${rotulo}:* ${valor}`);
+    if (linhas.length > 1) out.push(`${icone}*${rotulo}${dp}*`, ...linhas.map((x) => (/^[•*-]/.test(x) ? `• ${x.replace(/^[•*-]\s*/, '')}` : `• ${x}`)));
+    else out.push(`${icone}*${rotulo}${dp}* ${valor}`);
   }
   while (out.at(-1) === '') out.pop();
   return out.filter((x, i, a) => !(x === '' && a[i - 1] === ''));
