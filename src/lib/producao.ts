@@ -3,7 +3,12 @@ import { ok, redeOuCache } from './dados';
 import { supabase } from './supabase';
 import type { ProducaoLocal } from '@/offline/db';
 
-export interface Atividade { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; unidade: string; por_estrutura: boolean; ordem: number; ativa: boolean }
+export interface Atividade { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; unidade: string; por_estrutura: boolean; ordem: number; ativa: boolean; grupo?: string | null; codigo?: string | null }
+
+/** "11.4.2 LANÇAMENTO | CONDUTOR - Lançamento" quando a atividade tem item/grupo (catálogo de LT); senão só o nome. */
+export function nomeAtividade(a: Pick<Atividade, 'codigo' | 'grupo'>, nome: string): string {
+  return `${a.codigo ? `${a.codigo} ` : ''}${a.grupo ? `${a.grupo} - ` : ''}${nome}`;
+}
 export interface Meta { id: string; obra_id: string; atividade_id: string; quantidade_prevista: number; inicio: string | null; termino: string | null }
 export interface ProducaoServidor { id: string; rdo_area_id: string; area_id: string; atividade_id: string; estrutura_id: string | null; quantidade: number; observacao: string | null; autor_id: string | null; criado_em: string }
 export interface IndicadorAtividade {
@@ -14,7 +19,7 @@ export interface IndicadorAtividade {
 export interface Indicadores { torres: number; atividades: IndicadorAtividade[]; serie: { data: string; atividade_id: string; quantidade: number }[] }
 
 export const obterAtividades = (org: string) => redeOuCache<Atividade[]>(`atividades:${org}`, async () =>
-  ok(await supabase.from('atividades').select('id,area_id,chave,nome_i18n,unidade,por_estrutura,ordem,ativa')
+  ok(await supabase.from('atividades').select('id,area_id,chave,nome_i18n,unidade,por_estrutura,ordem,ativa,grupo,codigo')
     .eq('organizacao_id', org).is('excluido_em', null).order('ordem').order('chave')) as Atividade[]);
 
 export const obterProducaoArea = (rdoArea: string) => redeOuCache<ProducaoServidor[]>(`producao:${rdoArea}`, async () =>

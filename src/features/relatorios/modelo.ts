@@ -9,7 +9,7 @@ export interface FotoRel { path: string; legenda: string; mime: string }
 export interface RegistroRel { id?: string; formulario: string; versao: number; autor: string; linhas: LinhaRel[]; fotos: FotoRel[] }
 export interface AreaRel { chave?: string; nome: string; status: string; statusTexto: string; semOcorrencia: boolean; observacao: string | null; motivoDevolucao: string | null; registros: RegistroRel[]; semAtividade?: boolean }
 /** Condições do dia informadas por um fiscal (textos já traduzidos). */
-export interface CondicaoRel { area: string; fiscal: string; manha: string; tarde: string; condicao: string; efetivo: string; observacao: string | null }
+export interface CondicaoRel { area: string; fiscal: string; manha: string; tarde: string; condicao: string; efetivo: string; observacao: string | null; pluviometria?: string }
 /** Relatório de um fiscal (ou da área), gerado no aparelho sem depender das outras áreas. */
 export interface IndividualRel { fiscal: string; area: string; escopo: 'meus' | 'area'; naFila: number }
 export interface ProducaoRel { area: string; atividade: string; unidade: string; torre: string | null; quantidade: number; quantidadeTexto: string; observacao: string | null }
@@ -129,7 +129,7 @@ export function resumoWhatsApp(m: ModeloRdo, tx: Textos): string {
 /** "Manhã: Bom - Tarde: Chuva - Praticável parcialmente - Efetivo: 12" */
 export function textoCondicao(c: CondicaoRel, tx: Textos): string {
   return [c.manha && `${tx.t('cond.manha')}: ${c.manha}`, c.tarde && `${tx.t('cond.tarde')}: ${c.tarde}`, c.condicao,
-    c.efetivo && `${tx.t('cond.efetivo')}: ${c.efetivo}`, c.observacao].filter(Boolean).join(' - ');
+    c.efetivo && `${tx.t('cond.efetivo')}: ${c.efetivo}`, c.pluviometria && `${tx.t('cond.pluviometria')}: ${c.pluviometria}`, c.observacao].filter(Boolean).join(' - ');
 }
 
 /** Texto do relatório individual para WhatsApp, no formato de informativo usado nos grupos de obra. */

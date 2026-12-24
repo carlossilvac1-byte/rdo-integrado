@@ -1,7 +1,9 @@
 /** Monta o modelo a partir do Supabase e entrega PDF / resumo pelo compartilhamento nativo. */
 import i18n, { textoI18n } from '@/i18n';
-import { dataBr, numeroRdo, obterCondicoes, obterVersao, urlsAssinadas, type Anexo, type RdoArea, type RegistroServidor } from '@/lib/dados';
+import { dataBr, numeroRdo, obterCondicoes, obterEfetivo, obterVersao, urlsAssinadas, type Anexo, type RdoArea, type RegistroServidor } from '@/lib/dados';
 import { bancoLocal } from '@/offline/db';
+import { somarEfetivo } from '@/lib/efetivo';
+import { climaRdo, compararCodigo, dataCurta, diasRestantes, unidadeRdo, type ModeloConstrutora } from './construtora';
 import { montarModeloIndividual, textoCondicoes, type EntradaIndividual } from './individual';
 import { campos } from '@/lib/esquema';
 import { supabase } from '@/lib/supabase';
@@ -102,7 +104,7 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
     }),
     condicoes: condicoes.map((c) => ({ area: nomeArea(c.area_id), fiscal: nomePessoa(c.autor_id),
       ...textoCondicoes({ clima_manha: (c.clima_manha ?? '') as never, clima_tarde: (c.clima_tarde ?? '') as never, condicao: (c.condicao ?? '') as never,
-        efetivo: c.efetivo, observacao: c.observacao ?? '' }, tx) })),
+        efetivo: c.efetivo, pluviometria_mm: c.pluviometria_mm != null ? Number(c.pluviometria_mm) : null, observacao: c.observacao ?? '' }, tx) })),
     ocorrencias: ocorrencias.map((o) => ({
       tipo: tx.t(`oc.tipo.${o.tipo}`), titulo: o.titulo, categoria: tx.t(`oc.categoria.${o.categoria}`), gravidade: tx.t(`oc.gravidade.${o.gravidade}`),
       gravidadeChave: o.gravidade, status: tx.t(`oc.status.${o.status}`), area: nomeArea(o.area_id), prazo: o.prazo ? dataBr(o.prazo, idioma) : null,
@@ -144,8 +146,73 @@ async function carregarImagens(paths: string[]): Promise<Record<string, ImagemRe
   return out;
 }
 
+// ------------------------------------------------------------------ layout da construtora (v1.4)
+const IMPEDIMENTOS = ['projeto', 'fundiario', 'equipe_campo', 'situacao_combinada', 'ambiental'] as const;
+
+export async function carregarConstrutora(rdoId: string, idioma: string, base?: ModeloRdo): Promise<ModeloConstrutora> {
+  const tx = textos(idioma);
+  const m = base ?? await carregarModelo(rdoId, idioma);
+  const rdo = ok(await supabase.from('rdos').select('*').eq('id', rdoId).single()) as any;
+  const obra = ok(await supabase.from('obras').select('*').eq('id', rdo.obra_id).single()) as any;
+  const [projeto, atividades, producao, estruturas, efetivo, condicoes] = await Promise.all([
+    supabase.from('projetos').select('nome').eq('id', obra.projeto_id).maybeSingle().then((r) => (r.data as any)?.nome ?? ''),
+    obterAtividades(rdo.organizacao_id).catch(() => []),
+    supabase.from('producao').select('atividade_id,estrutura_id,quantidade,observacao').eq('rdo_id', rdoId).is('excluido_em', null).order('criado_em').then(ok) as Promise<any[]>,
+    supabase.from('estruturas').select('*').eq('obra_id', rdo.obra_id).is('excluido_em', null).then(ok) as Promise<any[]>,
+    obterEfetivo(rdo.obra_id, rdo.data).catch(() => []),
+    obterCondicoes(rdo.obra_id, rdo.data).catch(() => []),
+  ]);
+  const usadas = new Set(producao.map((p) => p.atividade_id));
+  const lista = atividades.filter((a) => a.ativa || usadas.has(a.id)).sort((a, b) =>
+    (a.codigo && b.codigo ? compararCodigo(a.codigo, b.codigo) : a.codigo ? -1 : b.codigo ? 1 : 0) || a.ordem - b.ordem);
+  const fmt = (v: number) => v.toLocaleString(idioma, { maximumFractionDigits: 3 });
+  const pl = condicoes.map((c) => (c.pluviometria_mm != null ? Number(c.pluviometria_mm) : null)).filter((x): x is number => x !== null);
+  const impedidas = IMPEDIMENTOS.map((k) => ({ k, n: estruturas.filter((e) => e.impedimento === k).length }));
+  const totalTorres = estruturas.length;
+  const totalImp = impedidas.reduce((a, b) => a + b.n, 0);
+  const pct = (n: number) => (totalTorres ? `${((n / totalTorres) * 100).toFixed(1).replace('.', ',')}%` : '0,0%');
+  const data = new Date(`${rdo.data}T12:00:00Z`);
+  return {
+    organizacao: m.organizacao, numero: String(rdo.numero), data: dataCurta(rdo.data),
+    diaSemana: data.toLocaleDateString(idioma, { weekday: 'long', timeZone: 'UTC' }),
+    contrato: obra.contrato ?? '--', dataOs: dataCurta(obra.data_ordem_servico), projeto: projeto || obra.nome, inicio: dataCurta(obra.inicio_previsto),
+    cliente: obra.cliente ?? '--', termino: dataCurta(obra.termino_previsto), duracaoRestante: diasRestantes(rdo.data, obra.termino_previsto),
+    linha: `${obra.codigo} - ${obra.nome}`,
+    clima: {
+      manha: climaRdo(condicoes.map((c) => c.clima_manha)), tarde: climaRdo(condicoes.map((c) => c.clima_tarde)),
+      pluviometria: pl.length ? `${fmt(Math.max(...pl))} mm` : '--', horario: obra.horario_trabalho || '--',
+    },
+    efetivo: somarEfetivo(efetivo.map((x) => ({ categoria: x.categoria, empresa: x.empresa, descricao: x.descricao, quantidade: x.quantidade }))),
+    atividades: lista.map((a) => {
+      const ps = producao.filter((p) => p.atividade_id === a.id);
+      const q = a.por_estrutura ? ps.length : ps.reduce((s2, p) => s2 + Number(p.quantidade), 0);
+      const torres = ps.map((p) => estruturas.find((e) => e.id === p.estrutura_id)?.numero).filter(Boolean);
+      const obs = ps.map((p) => p.observacao).filter(Boolean);
+      return { codigo: a.codigo ?? '', grupo: a.grupo ?? '', nome: textoI18n(a.nome_i18n, idioma), unidade: unidadeRdo(a.unidade),
+        quantidade: q ? fmt(q) : '--', descricao: [torres.join(', '), obs.join('; ')].filter(Boolean).join(' - ') };
+    }),
+    impedimentos: impedidas.map((i) => ({ rotulo: tx.t(`imp.tipo.${i.k}`), torres: i.n, pct: pct(i.n) })),
+    totalImpedidas: totalImp, totalLiberadas: totalTorres - totalImp, totalTorres,
+    comentarioContratada: rdo.comentario_contratada ?? '', comentarioContratante: rdo.comentario_contratante ?? '',
+    fiscalizacao: m.areas.flatMap((a) => (a.semOcorrencia ? [`${a.nome}: ${tx.t('area.semOcorrencia')}`]
+      : a.registros.map((r) => `${a.nome} - ${r.formulario} (${r.autor}): ${r.linhas.slice(0, 4).map((l) => `${l.rotulo}: ${l.valor}`).join('; ')}`))),
+    ocorrencias: (m.ocorrencias ?? []).map((o) => ({ titulo: `${o.tipo}: ${o.titulo}`, area: o.area, gravidade: o.gravidade, status: o.status, prazo: o.prazo ?? '-' })),
+    assinaturas: (m.config?.assinaturas ?? []).map((x) => { const [nome, ...cargo] = x.split('|'); return { nome: nome!.trim(), cargo: cargo.join('|').trim() }; }),
+    fotos: m.areas.flatMap((a) => a.registros.flatMap((r) => r.fotos.map((f) => ({ path: f.path, legenda: `${a.nome} - ${r.linhas[0]?.valor ?? r.formulario}` })))),
+    codigo: m.config?.codigo_documento ?? null, revisao: m.config?.revisao_documento ?? null,
+    status: `${m.statusTexto}${m.versao ? ` - v${m.versao}` : ''}${m.parcial ? ` (${tx.t('rdo.parcial')})` : ''}`,
+  };
+}
+
 export async function gerarPdfRdo(rdoId: string, idioma: string) {
   const m = await carregarModelo(rdoId, idioma);
+  if (m.config?.layout === 'construtora') {
+    const c = await carregarConstrutora(rdoId, idioma, m);
+    const imagens = m.config.secoes.fotos === false ? {} : await carregarImagens(c.fotos.map((f) => f.path));
+    if (m.config.secoes.fotos === false) c.fotos = [];
+    const { gerarPdfConstrutora } = await import('./pdfConstrutora');
+    return { modelo: m, doc: gerarPdfConstrutora(c, imagens, textos(idioma)) };
+  }
   const imagens = m.config?.secoes.fotos === false || m.config?.secoes.registros === false ? {}
     : await carregarImagens(m.areas.flatMap((a) => a.registros.flatMap((r) => r.fotos.map((f) => f.path))));
   // Gerador carregado sob demanda: o PDF já exige internet (fotos vêm do servidor)

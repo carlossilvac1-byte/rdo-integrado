@@ -13,10 +13,14 @@ export interface ConfigRelatorio {
   secoes?: Partial<Record<Secao, boolean>>;
   fotos_por_linha?: 1 | 2 | 3;
   assinaturas?: string[];
+  layout?: 'padrao' | 'construtora';
+  codigo_documento?: string;
+  revisao_documento?: string;
 }
 export interface ModeloRelatorio { id: string; obra_id: string | null; nome: string; padrao: boolean; ativo: boolean; config: ConfigRelatorio }
 
-export interface ConfigEfetiva { titulo: string | null; subtitulo: string | null; rodape: string | null; areas: string[] | null; secoes: Record<Secao, boolean>; fotos_por_linha: 1 | 2 | 3; assinaturas: string[] }
+export interface ConfigEfetiva { titulo: string | null; subtitulo: string | null; rodape: string | null; areas: string[] | null; secoes: Record<Secao, boolean>; fotos_por_linha: 1 | 2 | 3; assinaturas: string[];
+  layout: 'padrao' | 'construtora'; codigo_documento: string | null; revisao_documento: string | null }
 
 const SECOES_PADRAO: Record<Secao, boolean> = { quadro_areas: true, registros: true, fotos: true, producao: true, ocorrencias: true, historico: true, assinaturas: false };
 
@@ -29,6 +33,8 @@ export function configEfetiva(c: ConfigRelatorio | null | undefined): ConfigEfet
     titulo: c?.titulo?.trim() || null, subtitulo: c?.subtitulo?.trim() || null, rodape: c?.rodape?.trim() || null,
     areas: c?.areas && c.areas.length ? c.areas : null, secoes,
     fotos_por_linha: c?.fotos_por_linha ?? 2, assinaturas,
+    layout: c?.layout === 'construtora' ? 'construtora' : 'padrao',
+    codigo_documento: c?.codigo_documento?.trim() || null, revisao_documento: c?.revisao_documento?.trim() || null,
   };
 }
 

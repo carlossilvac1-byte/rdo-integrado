@@ -1,5 +1,24 @@
 # Histórico de versões
 
+## 1.4.0 — RDO no layout da construtora (24/12/2026)
+- **Modelo de relatório "Modelo da construtora"** para o PDF do RDO Geral, no mesmo formato do RDO usado nos
+  contratos de LT: cabeçalho com nº, data e dia da semana, contrato, data da OS, início/término e duração
+  restante, projeto e cliente; condições climáticas manhã/tarde (Bom/Parcial/Chuva), pluviometria e horário;
+  efetivo (mão de obra indireta e direta por empresa e função, totais) e equipamentos; atividades executadas
+  por item e grupo (Und. Km/Tr, quantidade do dia e torres na descrição); impedimentos da construção (torres e
+  %); comentários da contratada e da contratante; fiscalização e ocorrências; assinaturas (Nome | Cargo);
+  registro fotográfico numerado; rodapé com código, revisão e página. Cabeçalho repetido em todas as páginas.
+- **Efetivo e equipamentos do dia** no painel do RDO: cada pessoa informa a sua lista (direta, indireta,
+  equipamentos), com "Copiar do último dia"; funciona sem internet; o RDO Geral soma por empresa + função.
+- **Comentários do RDO** (contratada e contratante), por gestor ou perfil com "Ver RDO Geral".
+- Obra: contrato, cliente, data da ordem de serviço e horário de trabalho.
+- Atividades: item e grupo (WBS) e botão **Importar catálogo de LT** (59 itens: canteiro, topografia, acessos,
+  supressão, fundações estaiadas/autoportantes, aterramento, pátio, montagens, lançamento de para-raios, OPGW e
+  condutor, serviços finais, entrega da linha). Não altera atividades existentes.
+- Torres: impedimento por torre (projeto, fundiário, equipes de campo, situação combinada, ambiental).
+- Condições do dia: pluviometria (mm).
+- Banco: migration 1800; script `atualizar-v1.4.sql`.
+
 ## 1.3.0 — Informativos de campo para WhatsApp (24/12/2026)
 - Texto do WhatsApp no formato dos informativos que os fiscais já mandam nos grupos: cabeçalho da área
   ("🔵 INFORMATIVO SSO"), obra, local/torre, campos em negrito, checklist em ✅, atividades em lista,

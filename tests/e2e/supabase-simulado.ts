@@ -83,7 +83,7 @@ function estadoInicial(): Estado {
         { id: PERFIL_TEC, organizacao_id: ORG, ativo: true, chave: 'tecnico_campo', nome_i18n: nome('Técnico de campo'), sistema: true },
       ],
       solicitacoes_acesso: [{ id: SOL, organizacao_id: ORG, status: 'aguardando', mensagem: 'Sou técnico da TN13', motivo_decisao: null, criado_em: '2026-12-21T12:00:00Z', usuario: { nome: 'Joana Campo', email: 'joana@teste.local' } }],
-      condicoes_dia: [],
+      condicoes_dia: [], efetivo_dia: [],
       membros_organizacao: [], convites: [], rdos: [], rdo_areas: [], registros: [], anexos: [], transicoes: [], rdo_versoes: [],
       organizacoes: [{ id: ORG, nome: 'EDP Teste', nome_exibicao: 'EDP Teste' }],
     },
@@ -103,6 +103,7 @@ function filtrar(linhas: any[], params: URLSearchParams) {
       if (op === 'is') return val === 'null' ? v === null || v === undefined : String(v) === val;
       if (op === 'gte') return String(v) >= val;
       if (op === 'lte') return String(v) <= val;
+      if (op === 'lt') return String(v) < val;
       if (op === 'not') return val === 'is.null' ? v !== null && v !== undefined : true;
       return true;
     });
@@ -215,6 +216,18 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
           if (atual) Object.assign(atual, campos);
           else T.condicoes_dia!.push({ id: corpo.p_id, obra_id: corpo.p_obra, data: corpo.p_data, area_id: corpo.p_area, autor_id: USUARIO, excluido_em: null, criado_em: new Date().toISOString(), ...campos });
           return json(route, { situacao: 'ok', id: atual?.id ?? corpo.p_id });
+        }
+        case 'salvar_efetivo': {
+          T.efetivo_dia!.filter((e) => e.obra_id === corpo.p_obra && e.data === corpo.p_data && e.autor_id === USUARIO && !e.excluido_em)
+            .forEach((e) => { e.excluido_em = new Date().toISOString(); });
+          (corpo.p_linhas as any[]).forEach((l, i) => T.efetivo_dia!.push({ id: `ef-${T.efetivo_dia!.length + 1}`, obra_id: corpo.p_obra, data: corpo.p_data, autor_id: USUARIO,
+            categoria: l.categoria, empresa: String(l.empresa).toUpperCase(), descricao: String(l.descricao).toUpperCase(), quantidade: l.quantidade, ordem: i + 1, excluido_em: null }));
+          return json(route, (corpo.p_linhas as any[]).length);
+        }
+        case 'salvar_comentarios_rdo': {
+          const r = T.rdos!.find((x) => x.id === corpo.p_rdo);
+          Object.assign(r, { comentario_contratada: corpo.p_contratada || null, comentario_contratante: corpo.p_contratante || null });
+          return route.fulfill({ status: 204 });
         }
         case 'excluir_producao': { const p = T.producao!.find((x) => x.id === corpo.p_id); if (p) p.excluido_em = new Date().toISOString(); return route.fulfill({ status: 204 }); }
         case 'indicadores_producao': {

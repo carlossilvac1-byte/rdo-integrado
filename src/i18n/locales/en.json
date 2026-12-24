@@ -173,7 +173,12 @@
       "status": {
         "ativa": "Active",
         "arquivada": "Archived"
-      }
+      },
+      "dadosContrato": "Contract data (report header)",
+      "contrato": "Contract",
+      "cliente": "Client",
+      "dataOs": "Work order date",
+      "horario": "Working hours"
     },
     "torres": {
       "importar": "Paste a simple list",
@@ -534,7 +539,16 @@
     "titulo": "Document title",
     "todaOrganizacao": "Whole organization",
     "usarComoPadrao": "Use as default",
-    "vale": "Applies to"
+    "vale": "Applies to",
+    "layout": "General report PDF layout",
+    "layoutOp": {
+      "padrao": "RDO Integrado standard (by area)",
+      "construtora": "Contractor model (contract, workforce, activities by item)"
+    },
+    "layoutExplica": "Uses the site contract data, daily workforce, activity catalog (item and group), tower constraints and report comments.",
+    "codigoDoc": "Document code",
+    "revisaoDoc": "Revision",
+    "assinaturaDica": "Name | Role"
   },
   "oc": {
     "acao": {
@@ -701,7 +715,12 @@
     "torre": "Tower",
     "torres": "Towers",
     "ultimosDias": "Last {{n}} days",
-    "unidade": "Unit"
+    "unidade": "Unit",
+    "importarCatalogo": "Import TL catalog",
+    "catalogoImportado_one": "{{count}} activity added from the TL catalog.",
+    "catalogoImportado_other": "{{count}} activities added from the TL catalog.",
+    "codigo": "Item",
+    "grupo": "Group"
   },
   "lista": {
     "titulo": "Import Construction List (Excel)",
@@ -762,7 +781,10 @@
       "praticavel": "Workable",
       "parcial": "Partly workable",
       "impraticavel": "Not workable"
-    }
+    },
+    "pluviometria": "Rainfall",
+    "pluviometriaMm": "Rainfall (mm)",
+    "erroPluviometria": "Rainfall must be between 0 and 1000 mm."
   },
   "ind": {
     "cartao": "Daily report",
@@ -804,5 +826,96 @@
     "fotosFaltando_one": "{{count}} unavailable offline",
     "fotosFaltando_other": "{{count}} unavailable offline",
     "registro": "Send this record with its photos"
+  },
+  "imp": {
+    "rotuloTorre": "Tower {{torre}} constraint",
+    "liberada": "Released",
+    "tipo": {
+      "projeto": "Design definition",
+      "fundiario": "Land access",
+      "equipe_campo": "Field-verified blockage",
+      "situacao_combinada": "Combined situation",
+      "ambiental": "Environmental"
+    }
+  },
+  "efet": {
+    "titulo": "Daily workforce and equipment",
+    "copiar": "Copy from last day",
+    "editarMeu": "Edit mine",
+    "informar": "Fill in",
+    "vazio": "No workforce reported for this day.",
+    "somaTodos": "Sum of all reports of the day.",
+    "total": "Total",
+    "totalMaoObra": "Total workforce (indirect + direct)",
+    "semAnterior": "You have no earlier report on this site to copy.",
+    "erroLinha": "Each line needs company, role/description and a quantity between 1 and 5000.",
+    "cat": {
+      "indireta": "Indirect labor",
+      "direta": "Direct labor",
+      "equipamento": "Equipment"
+    },
+    "categoria": "Type",
+    "empresa": "Company",
+    "funcao": "Role",
+    "descricao": "Description",
+    "qtd": "Qty",
+    "adicionar": "Add line"
+  },
+  "coment": {
+    "titulo": "Report comments",
+    "contratada": "Contractor comments",
+    "contratante": "Client comments"
+  },
+  "pdfc": {
+    "titulo": "DAILY CONSTRUCTION REPORT",
+    "numero": "No.",
+    "contrato": "Contract",
+    "dataOs": "Work order date",
+    "inicio": "Contract start",
+    "projeto": "Project",
+    "termino": "Contract end",
+    "cliente": "Client",
+    "duracao": "Days remaining",
+    "condicoes": "Weather",
+    "manha": "Morning",
+    "tarde": "Afternoon",
+    "pluviometria": "Rainfall",
+    "horario": "Working hours",
+    "bom": "Good",
+    "parcial": "Partial",
+    "chuva": "Rain",
+    "efetivo": "Workforce",
+    "maoIndireta": "INDIRECT LABOR",
+    "maoDireta": "DIRECT LABOR",
+    "empresa": "COMPANY",
+    "funcao": "ROLE",
+    "qtd": "QTY",
+    "total": "TOTAL",
+    "totalIndDir": "TOTAL INDIRECT / DIRECT",
+    "equipamentos": "EQUIPMENT",
+    "descricao": "Description",
+    "atividades": "Activities performed",
+    "item": "Item",
+    "atividade": "Activity",
+    "und": "Unit",
+    "qtdAbrev": "Qty",
+    "semGrupo": "OTHER ACTIVITIES",
+    "semAtividades": "No activities registered",
+    "impedimentos": "Construction constraints",
+    "impedimento": "CONSTRAINT",
+    "torres": "Towers",
+    "totalImpedidas": "Total constrained",
+    "totalLiberadas": "Total released for construction",
+    "comentarios": "Comments",
+    "fiscalizacao": "Inspection and occurrences of the day",
+    "registrosAreas": "Area records",
+    "assinaturas": "Signatures",
+    "contratada": "Contractor",
+    "contratante": "Client",
+    "fotos": "Photo record",
+    "imagem": "Picture",
+    "fotoIndisponivel": "Photo unavailable",
+    "codigo": "Code",
+    "revisao": "Revision"
   }
 }

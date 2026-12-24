@@ -14,6 +14,7 @@ import { progressoAreas } from '@/features/relatorios/modelo';
 import { supabase } from '@/lib/supabase';
 import { useOnline } from '@/hooks/useOnline';
 import { useCadastros, useLocais, useRdoDia } from './hooks';
+import { EfetivoDia } from './EfetivoDia';
 import { corStatusArea, corStatusRdo } from './status';
 
 type Acao = 'consolidar' | 'fechar' | 'reabrir' | null;
@@ -32,6 +33,7 @@ export default function RdoPainel() {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [coment, setComent] = useState<{ contratada: string; contratante: string } | null>(null);
   const versoes = useQuery({
     queryKey: ['versoes', rdoQ.data?.rdo?.id],
     enabled: Boolean(rdoQ.data?.rdo?.id && online),
@@ -65,6 +67,16 @@ export default function RdoPainel() {
     setAviso(t(`rdo.feito.${acao}`)); setAcao(null); setTexto('');
     await qc.invalidateQueries({ queryKey: ['rdo', obra, data] });
     await qc.invalidateQueries({ queryKey: ['versoes'] });
+  }
+
+  async function salvarComentarios() {
+    if (!rdo || !coment) return;
+    setErro(''); setOcupado(true);
+    const r = await supabase.rpc('salvar_comentarios_rdo', { p_rdo: rdo.id, p_contratada: coment.contratada, p_contratante: coment.contratante });
+    setOcupado(false);
+    if (r.error) return setErro(mensagemDeErro(r.error));
+    setComent(null); setAviso(t('app.salvo'));
+    await qc.invalidateQueries({ queryKey: ['rdo', obra, data] });
   }
 
   async function relatorio(tipo: 'pdf' | 'whatsapp') {
@@ -121,6 +133,32 @@ export default function RdoPainel() {
           })}
         </ul>
       </Cartao>
+
+      {orgAtual && contexto.usuario && (pode('registro.preencher') || verGeral) && (
+        <EfetivoDia org={orgAtual} obra={obra} data={data} eu={contexto.usuario.id} verGeral={verGeral}
+          editavel={pode('registro.preencher') && (!rdo || rdo.status === 'em_preenchimento')} />
+      )}
+
+      {rdo && (verGeral || pode('rdo.consolidar')) && (
+        <Cartao titulo={t('coment.titulo')} acao={rdo.status === 'em_preenchimento' && !coment && (
+          <Botao variante="secundario" onClick={() => setComent({ contratada: rdo.comentario_contratada ?? '', contratante: rdo.comentario_contratante ?? '' })}>{t('app.editar')}</Botao>)}>
+          {!coment ? (
+            <dl className="space-y-2 text-sm" data-testid="comentarios-rdo">
+              <div><dt className="text-xs font-semibold uppercase text-slate-500">{t('coment.contratada')}</dt><dd className="whitespace-pre-wrap">{rdo.comentario_contratada || '-'}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase text-slate-500">{t('coment.contratante')}</dt><dd className="whitespace-pre-wrap">{rdo.comentario_contratante || '-'}</dd></div>
+            </dl>
+          ) : (
+            <div className="space-y-3">
+              <AreaTexto rotulo={t('coment.contratada')} maxLength={3000} value={coment.contratada} onChange={(e) => setComent({ ...coment, contratada: e.target.value })} />
+              <AreaTexto rotulo={t('coment.contratante')} maxLength={3000} value={coment.contratante} onChange={(e) => setComent({ ...coment, contratante: e.target.value })} />
+              <div className="flex gap-2">
+                <Botao carregando={ocupado} disabled={!online} onClick={() => void salvarComentarios()}>{t('app.salvar')}</Botao>
+                <Botao variante="secundario" onClick={() => setComent(null)}>{t('app.cancelar')}</Botao>
+              </div>
+            </div>
+          )}
+        </Cartao>
+      )}
 
       {rdo && (verGeral || pode('rdo.consolidar') || pode('rdo.fechar') || pode('rdo.reabrir')) && (
         <Cartao titulo={t('rdo.geral')}>

@@ -54,6 +54,7 @@ export function textoCondicoes(c: CondicoesDados, tx: Textos) {
     tarde: c.clima_tarde ? tx.t(`cond.clima.${c.clima_tarde}`) : '',
     condicao: c.condicao ? tx.t(`cond.condicaoOp.${c.condicao}`) : '',
     efetivo: c.efetivo !== null && c.efetivo !== undefined ? String(c.efetivo) : '',
+    pluviometria: c.pluviometria_mm !== null && c.pluviometria_mm !== undefined ? `${String(c.pluviometria_mm).replace('.', ',')} mm` : '',
     observacao: c.observacao?.trim() || null,
   };
 }
@@ -75,7 +76,7 @@ export function montarModeloIndividual(e: EntradaIndividual, tx: Textos): Modelo
   });
   const atv = (id: string) => e.atividades.find((a) => a.id === id);
   const condicoes: CondicaoRel[] = filtra(e.condicoes, (c) => c.autorId)
-    .filter((c) => c.clima_manha || c.clima_tarde || c.condicao || c.efetivo !== null || c.observacao?.trim())
+    .filter((c) => c.clima_manha || c.clima_tarde || c.condicao || c.efetivo !== null || (c.pluviometria_mm ?? null) !== null || c.observacao?.trim())
     .map((c) => ({ area: nomeArea, fiscal: nomePessoa(c.autorId), ...textoCondicoes(c, tx) }));
   const ocorrencias = filtra(e.ocorrencias, (o) => o.autor_id).filter((o) => o.data_ocorrencia === e.data);
   const modelo: ModeloRdo = {

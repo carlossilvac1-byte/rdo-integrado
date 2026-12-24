@@ -9,7 +9,8 @@ import { mensagemDeErro } from '@/lib/erros';
 import { supabase } from '@/lib/supabase';
 
 interface Projeto { id: string; codigo: string; nome: string; tensao_kv: number | null; status: string }
-interface ObraAdm { id: string; projeto_id: string; codigo: string; nome: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null; status: string }
+interface ObraAdm { id: string; projeto_id: string; codigo: string; nome: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null; status: string;
+  contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; horario_trabalho?: string | null }
 type Edicao = { tipo: 'projeto'; item?: Projeto } | { tipo: 'obra'; item?: ObraAdm; projeto?: string } | null;
 
 export default function Obras() {
@@ -26,7 +27,7 @@ export default function Obras() {
     queryFn: async () => {
       const [p, o] = await Promise.all([
         supabase.from('projetos').select('id,codigo,nome,tensao_kv,status').eq('organizacao_id', orgAtual!).is('excluido_em', null).order('codigo'),
-        supabase.from('obras').select('id,projeto_id,codigo,nome,tensao_kv,inicio_previsto,termino_previsto,status').eq('organizacao_id', orgAtual!).is('excluido_em', null).order('codigo'),
+        supabase.from('obras').select('id,projeto_id,codigo,nome,tensao_kv,inicio_previsto,termino_previsto,status,contrato,cliente,data_ordem_servico,horario_trabalho').eq('organizacao_id', orgAtual!).is('excluido_em', null).order('codigo'),
       ]);
       if (p.error) throw p.error; if (o.error) throw o.error;
       return { projetos: p.data as Projeto[], obras: o.data as ObraAdm[] };
@@ -39,6 +40,8 @@ export default function Obras() {
     if (e?.tipo === 'obra') setForm({
       projeto_id: e.item?.projeto_id ?? e.projeto ?? dados.data?.projetos[0]?.id ?? '', codigo: e.item?.codigo ?? '', nome: e.item?.nome ?? '',
       tensao_kv: e.item?.tensao_kv?.toString() ?? '', inicio_previsto: e.item?.inicio_previsto ?? '', termino_previsto: e.item?.termino_previsto ?? '',
+      contrato: e.item?.contrato ?? '', cliente: e.item?.cliente ?? '', data_ordem_servico: e.item?.data_ordem_servico ?? '',
+      horario_trabalho: e.item?.horario_trabalho ?? '',
     });
   }
 
@@ -51,7 +54,9 @@ export default function Obras() {
     const valores = edicao.tipo === 'projeto'
       ? { codigo: form.codigo!.trim(), nome: form.nome!.trim(), tensao_kv: tensao }
       : { projeto_id: form.projeto_id, codigo: form.codigo!.trim(), nome: form.nome!.trim(), tensao_kv: tensao,
-          inicio_previsto: form.inicio_previsto || null, termino_previsto: form.termino_previsto || null };
+          inicio_previsto: form.inicio_previsto || null, termino_previsto: form.termino_previsto || null,
+          contrato: form.contrato?.trim() || null, cliente: form.cliente?.trim() || null,
+          data_ordem_servico: form.data_ordem_servico || null, horario_trabalho: form.horario_trabalho?.trim() || null };
     const r = edicao.item
       ? await supabase.from(tabela).update(valores).eq('id', edicao.item.id)
       : await supabase.from(tabela).insert({ ...valores, organizacao_id: orgAtual });
@@ -123,6 +128,15 @@ export default function Obras() {
             <Campo rotulo={t('admin.obras.inicio')} type="date" value={form.inicio_previsto ?? ''} onChange={set('inicio_previsto')} />
             <Campo rotulo={t('admin.obras.termino')} type="date" value={form.termino_previsto ?? ''} onChange={set('termino_previsto')} />
           </div>}
+          {edicao?.tipo === 'obra' && <>
+            <p className="pt-1 text-xs font-semibold uppercase text-slate-500">{t('admin.obras.dadosContrato')}</p>
+            <Campo rotulo={t('admin.obras.contrato')} maxLength={120} value={form.contrato ?? ''} onChange={set('contrato')} />
+            <Campo rotulo={t('admin.obras.cliente')} maxLength={120} value={form.cliente ?? ''} onChange={set('cliente')} />
+            <div className="grid grid-cols-2 gap-3">
+              <Campo rotulo={t('admin.obras.dataOs')} type="date" value={form.data_ordem_servico ?? ''} onChange={set('data_ordem_servico')} />
+              <Campo rotulo={t('admin.obras.horario')} maxLength={40} placeholder="07:00 às 16:00" value={form.horario_trabalho ?? ''} onChange={set('horario_trabalho')} />
+            </div>
+          </>}
           {erro && <Aviso tipo="erro">{erro}</Aviso>}
           <div className="flex justify-end gap-2">
             <Botao type="button" variante="secundario" onClick={() => setEdicao(null)}>{t('app.cancelar')}</Botao>

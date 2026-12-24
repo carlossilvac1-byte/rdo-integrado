@@ -37,6 +37,9 @@ export default function ModelosRelatorio() {
       ...(c.titulo?.trim() ? { titulo: c.titulo.trim() } : {}), ...(c.subtitulo?.trim() ? { subtitulo: c.subtitulo.trim() } : {}),
       ...(c.rodape?.trim() ? { rodape: c.rodape.trim() } : {}), areas: c.areas?.length ? c.areas : null,
       secoes: configEfetiva(c).secoes, fotos_por_linha: c.fotos_por_linha ?? 2, assinaturas: (c.assinaturas ?? []).map((x) => x.trim()).filter(Boolean),
+      layout: c.layout ?? 'padrao',
+      ...(c.codigo_documento?.trim() ? { codigo_documento: c.codigo_documento.trim() } : {}),
+      ...(c.revisao_documento?.trim() ? { revisao_documento: c.revisao_documento.trim() } : {}),
     };
     const obraId = ed.obra_id || null;
     // Só um padrão por escopo: desmarca o anterior antes de marcar este
@@ -99,6 +102,17 @@ export default function ModelosRelatorio() {
           </Selecao>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ed.padrao} onChange={(e) => setEd({ ...ed, padrao: e.target.checked })} />{t('modelo.usarComoPadrao')}</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ed.ativo} onChange={(e) => setEd({ ...ed, ativo: e.target.checked })} />{t('admin.ativa')}</label>
+          <Selecao rotulo={t('modelo.layout')} value={ed.config.layout ?? 'padrao'} onChange={(e) => setCfg({ layout: e.target.value as 'padrao' | 'construtora' })}>
+            <option value="padrao">{t('modelo.layoutOp.padrao')}</option>
+            <option value="construtora">{t('modelo.layoutOp.construtora')}</option>
+          </Selecao>
+          {ed.config.layout === 'construtora' && <>
+            <Aviso>{t('modelo.layoutExplica')}</Aviso>
+            <div className="grid grid-cols-[1fr_6rem] gap-3">
+              <Campo rotulo={`${t('modelo.codigoDoc')} (${t('form.opcional')})`} maxLength={40} placeholder="PRO-0000" value={ed.config.codigo_documento ?? ''} onChange={(e) => setCfg({ codigo_documento: e.target.value })} />
+              <Campo rotulo={t('modelo.revisaoDoc')} maxLength={10} placeholder="00" value={ed.config.revisao_documento ?? ''} onChange={(e) => setCfg({ revisao_documento: e.target.value })} />
+            </div>
+          </>}
           <Campo rotulo={`${t('modelo.titulo')} (${t('form.opcional')})`} maxLength={120} placeholder={t('rel.tituloDoc')} value={ed.config.titulo ?? ''} onChange={(e) => setCfg({ titulo: e.target.value })} />
           <Campo rotulo={`${t('modelo.subtitulo')} (${t('form.opcional')})`} maxLength={200} value={ed.config.subtitulo ?? ''} onChange={(e) => setCfg({ subtitulo: e.target.value })} />
           <fieldset className="space-y-1">
@@ -128,7 +142,7 @@ export default function ModelosRelatorio() {
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-slate-700">{t('modelo.assinaturas')}</legend>
               {assinaturas.map((v, i) => (
-                <Campo key={i} rotulo={t('modelo.assinaturaN', { n: i + 1 })} maxLength={60} value={v}
+                <Campo key={i} rotulo={t('modelo.assinaturaN', { n: i + 1 })} maxLength={120} value={v} placeholder={t('modelo.assinaturaDica')}
                   onChange={(e) => { const l = [...assinaturas]; l[i] = e.target.value; setCfg({ assinaturas: l }); }} />
               ))}
             </fieldset>

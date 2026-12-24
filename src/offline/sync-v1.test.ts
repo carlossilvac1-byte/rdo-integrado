@@ -30,6 +30,7 @@ function api(): ApiSync & { chamadas: string[] } {
     excluirProducao: vi.fn(async (id) => { chamadas.push(`excluirProducao:${id}`); }),
     salvarOcorrencia: vi.fn(async (o, op, anexos) => { chamadas.push(`ocorrencia:${o.id}:${op}:${anexos.map((a: { id: string; fase: string }) => `${a.id}/${a.fase}`).join(',')}`); return { situacao: 'ok' as const, revisao: o.revisao + 1 }; }),
     salvarCondicoes: vi.fn(async (c) => { chamadas.push(`condicoes:${c.id}`); }),
+    salvarEfetivo: vi.fn(async (e) => { chamadas.push(`efetivo:${e.id}:${e.linhas.length}`); }),
   };
 }
 

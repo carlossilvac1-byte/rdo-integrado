@@ -9,7 +9,7 @@ import { sincronizarAgora } from './sincronizarAgora';
 
 const CLIMAS = ['bom', 'nublado', 'chuva', 'chuva_forte'] as const;
 const CONDICOES = ['praticavel', 'parcial', 'impraticavel'] as const;
-const condicoesVazias: CondicoesDados = { clima_manha: '', clima_tarde: '', condicao: '', efetivo: null, observacao: '' };
+const condicoesVazias: CondicoesDados = { clima_manha: '', clima_tarde: '', condicao: '', efetivo: null, pluviometria_mm: null, observacao: '' };
 
 interface Props {
   org: string; obra: string; data: string; area: string;
@@ -25,13 +25,15 @@ export function CondicoesDia({ org, obra, data, area, atual, local, editavel }: 
   const [ed, setEd] = useState<CondicoesDados | null>(null);
   const [erro, setErro] = useState('');
   const v = atual ?? condicoesVazias;
-  const preenchido = Boolean(v.clima_manha || v.clima_tarde || v.condicao || v.efetivo !== null || v.observacao);
+  const preenchido = Boolean(v.clima_manha || v.clima_tarde || v.condicao || v.efetivo !== null || (v.pluviometria_mm ?? null) !== null || v.observacao);
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (!ed) return;
     setErro('');
     if (ed.efetivo !== null && (!Number.isInteger(ed.efetivo) || ed.efetivo < 0 || ed.efetivo > 5000)) return setErro(t('cond.erroEfetivo'));
+    const pl = ed.pluviometria_mm ?? null;
+    if (pl !== null && (!(pl >= 0) || pl > 1000)) return setErro(t('cond.erroPluviometria'));
     const registro: CondicoesLocal = {
       id: local?.id ?? crypto.randomUUID(), org, obra_id: obra, data, area_id: area,
       dados: { ...ed, observacao: ed.observacao.trim().slice(0, 500) }, status: 'pendente', atualizado_em: agoraMs(),
@@ -51,6 +53,7 @@ export function CondicoesDia({ org, obra, data, area, atual, local, editavel }: 
           <div><dt className="text-xs text-slate-500">{t('cond.tarde')}</dt><dd className="font-medium">{v.clima_tarde ? t(`cond.clima.${v.clima_tarde}`) : '-'}</dd></div>
           <div><dt className="text-xs text-slate-500">{t('cond.condicao')}</dt><dd className="font-medium">{v.condicao ? t(`cond.condicaoOp.${v.condicao}`) : '-'}</dd></div>
           <div><dt className="text-xs text-slate-500">{t('cond.efetivo')}</dt><dd className="font-medium">{v.efetivo ?? '-'}</dd></div>
+          {(v.pluviometria_mm ?? null) !== null && <div><dt className="text-xs text-slate-500">{t('cond.pluviometria')}</dt><dd className="font-medium">{v.pluviometria_mm} mm</dd></div>}
           {v.observacao && <div className="col-span-full text-slate-600">{v.observacao}</div>}
           {local && local.status !== 'sincronizado' && (
             <div className="col-span-full">
@@ -73,6 +76,8 @@ export function CondicoesDia({ org, obra, data, area, atual, local, editavel }: 
           </Selecao>
           <Campo rotulo={t('cond.efetivoFrente')} type="number" inputMode="numeric" min={0} max={5000} step={1}
             value={ed.efetivo ?? ''} onChange={(e) => setEd({ ...ed, efetivo: e.target.value === '' ? null : Number(e.target.value) })} />
+          <Campo rotulo={t('cond.pluviometriaMm')} type="number" inputMode="decimal" min={0} max={1000} step={0.1}
+            value={ed.pluviometria_mm ?? ''} onChange={(e) => setEd({ ...ed, pluviometria_mm: e.target.value === '' ? null : Number(e.target.value) })} />
           <div className="sm:col-span-2">
             <AreaTexto rotulo={t('area.observacao')} maxLength={500} value={ed.observacao} onChange={(e) => setEd({ ...ed, observacao: e.target.value })} />
           </div>

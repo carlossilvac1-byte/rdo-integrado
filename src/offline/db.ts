@@ -99,7 +99,21 @@ export interface CondicoesDados {
   clima_tarde: '' | 'bom' | 'nublado' | 'chuva' | 'chuva_forte';
   condicao: '' | 'praticavel' | 'parcial' | 'impraticavel';
   efetivo: number | null;
+  pluviometria_mm?: number | null;   // v1.4
   observacao: string;
+}
+
+/** Efetivo do dia (mão de obra e equipamentos) informado por esta pessoa. Chave: obra|data. */
+export interface LinhaEfetivo { categoria: 'direta' | 'indireta' | 'equipamento'; empresa: string; descricao: string; quantidade: number }
+export interface EfetivoLocal {
+  id: string;            // `${obra}|${data}`
+  org: string;
+  obra_id: string;
+  data: string;
+  linhas: LinhaEfetivo[];
+  status: StatusLocal;
+  erro?: string;
+  atualizado_em: number;
 }
 export interface CondicoesLocal {
   id: string;
@@ -122,6 +136,7 @@ class BancoLocal extends Dexie {
   producao!: Table<ProducaoLocal, string>;
   ocorrencias!: Table<OcorrenciaLocal, string>;
   condicoes!: Table<CondicoesLocal, string>;
+  efetivo!: Table<EfetivoLocal, string>;
 
   constructor() {
     super('rdo-integrado');
@@ -139,6 +154,10 @@ class BancoLocal extends Dexie {
     // v1.2: condições do dia por fiscal
     this.version(3).stores({
       condicoes: 'id, status, [obra_id+data+area_id], org',
+    });
+    // v1.4: efetivo do dia (mão de obra e equipamentos)
+    this.version(4).stores({
+      efetivo: 'id, status, obra_id, org',
     });
   }
 }

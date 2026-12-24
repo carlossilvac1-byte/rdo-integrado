@@ -33,4 +33,8 @@ TXT
   cabecalho "atualização para a v1.3 (informativos de campo)" "Para banco já na v1.2 (pode ser reexecutado)."
   for f in supabase/migrations/2026122400070*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
 } > supabase/scripts/atualizar-v1.3.sql
+{
+  cabecalho "atualização para a v1.4 (RDO no layout da construtora)" "Para banco já na v1.3 (pode ser reexecutado)."
+  for f in supabase/migrations/2026122400080*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
+} > supabase/scripts/atualizar-v1.4.sql
 wc -c supabase/scripts/*.sql

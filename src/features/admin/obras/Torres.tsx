@@ -11,6 +11,8 @@ import { interpretarTorres } from './torres';
 import { ImportarListaConstrucao } from './ImportarListaConstrucao';
 import { csvTorres, type TorreCompleta } from './exportarTorres';
 
+const IMPEDIMENTOS = ['projeto', 'fundiario', 'equipe_campo', 'situacao_combinada', 'ambiental'] as const;
+
 export default function Torres() {
   const { obra = '' } = useParams();
   const { t, i18n } = useTranslation();
@@ -24,7 +26,7 @@ export default function Torres() {
     queryFn: async () => {
       const [o, e] = await Promise.all([
         supabase.from('obras').select('codigo,nome').eq('id', obra).single(),
-        supabase.from('estruturas').select('id,numero,tipo,latitude,longitude,operacao,progressiva_m,utm_e,utm_n,utm_fuso,cota_m,deflexao,vao_vante_m,altura_util_m,altura_total_m,extensao_m,pe_referencia,dados').eq('obra_id', obra).is('excluido_em', null).order('ordem').order('numero'),
+        supabase.from('estruturas').select('id,numero,tipo,latitude,longitude,operacao,progressiva_m,utm_e,utm_n,utm_fuso,cota_m,deflexao,vao_vante_m,altura_util_m,altura_total_m,extensao_m,pe_referencia,dados,impedimento').eq('obra_id', obra).is('excluido_em', null).order('ordem').order('numero'),
       ]);
       if (o.error) throw o.error; if (e.error) throw e.error;
       return { obra: o.data, torres: e.data as TorreCompleta[] };
@@ -58,6 +60,12 @@ export default function Torres() {
     a.download = `torres_${q.data.obra.codigo}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function definirImpedimento(id: string, valor: string) {
+    const r = await supabase.from('estruturas').update({ impedimento: valor || null }).eq('id', id);
+    if (r.error) return setMsg({ tipo: 'erro', texto: mensagemDeErro(r.error) });
+    await qc.invalidateQueries({ queryKey: ['admin-torres', obra] });
   }
 
   async function remover(id: string) {
@@ -98,7 +106,15 @@ export default function Torres() {
                     x.latitude != null && `${Number(x.latitude).toFixed(5)}, ${Number(x.longitude).toFixed(5)}`].filter(Boolean).join(' · ')}
                 </span>
               </span>
-              <button aria-label={t('admin.remover')} onClick={() => void remover(x.id)} className="rounded p-2 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+              <span className="flex shrink-0 items-center gap-1">
+                <select aria-label={t('imp.rotuloTorre', { torre: x.numero })} value={(x as { impedimento?: string | null }).impedimento ?? ''}
+                  onChange={(e) => void definirImpedimento(x.id, e.target.value)}
+                  className={`max-w-[9.5rem] rounded-lg border-slate-300 py-1 text-xs ${(x as { impedimento?: string | null }).impedimento ? 'bg-amber-50 text-amber-800' : ''}`}>
+                  <option value="">{t('imp.liberada')}</option>
+                  {IMPEDIMENTOS.map((k) => <option key={k} value={k}>{t(`imp.tipo.${k}`)}</option>)}
+                </select>
+                <button aria-label={t('admin.remover')} onClick={() => void remover(x.id)} className="rounded p-2 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+              </span>
             </li>
           ))}
         </ul>

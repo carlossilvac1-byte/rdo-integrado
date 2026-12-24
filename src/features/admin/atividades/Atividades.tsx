@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, ListPlus, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -9,7 +9,7 @@ import { useAtividades, useCadastros, useEstruturas } from '@/features/rdo/hooks
 import { textoI18n } from '@/i18n';
 import { chaveDoRotulo } from '@/lib/esquema';
 import { mensagemDeErro } from '@/lib/erros';
-import type { Atividade, Meta } from '@/lib/producao';
+import { nomeAtividade, type Atividade, type Meta } from '@/lib/producao';
 import { supabase } from '@/lib/supabase';
 
 type Edicao = Partial<Atividade> & { nome_i18n: Record<string, string> };
@@ -41,11 +41,20 @@ export default function Atividades() {
     if (!ed) return;
     setErro('');
     const nome = Object.fromEntries(Object.entries(ed.nome_i18n).filter(([, v]) => v?.trim()));
-    const corpo = { nome_i18n: nome, area_id: ed.area_id, unidade: ed.unidade?.trim(), por_estrutura: Boolean(ed.por_estrutura) };
+    const corpo = { nome_i18n: nome, area_id: ed.area_id, unidade: ed.unidade?.trim(), por_estrutura: Boolean(ed.por_estrutura),
+      grupo: ed.grupo?.trim().toUpperCase() || null, codigo: ed.codigo?.trim() || null };
     const r = ed.id ? await supabase.from('atividades').update(corpo).eq('id', ed.id)
       : await supabase.from('atividades').insert({ organizacao_id: orgAtual, chave: chaveDoRotulo(nome['pt-BR'] ?? ''), ordem: (atividades.data?.length ?? 0) + 1, ...corpo });
     if (r.error) return setErro(r.error.code === '23505' ? t('admin.areas.chaveRepetida') : mensagemDeErro(r.error));
     setEd(null); await recarregar();
+  }
+
+  async function importarCatalogo() {
+    setErro(''); setAviso('');
+    const r = await supabase.rpc('importar_catalogo_lt', { p_org: orgAtual });
+    if (r.error) return setErro(mensagemDeErro(r.error));
+    setAviso(t('prod.catalogoImportado', { count: Number(r.data) }));
+    await recarregar();
   }
 
   async function alternar(a: Atividade) {
@@ -80,7 +89,10 @@ export default function Atividades() {
       <Link to="/admin" className="inline-flex items-center gap-1 text-sm text-marinho"><ArrowLeft className="h-4 w-4" /> {t('menu.administracao')}</Link>
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-marinho">{t('admin.secoes.atividades')}</h1>
-        <Botao icone={<Plus className="h-4 w-4" />} onClick={() => { setErro(''); setEd({ nome_i18n: {}, area_id: areas.data?.[0]?.id, unidade: '', por_estrutura: false }); }}>{t('prod.novaAtividade')}</Botao>
+        <div className="flex flex-wrap gap-2">
+          <Botao variante="secundario" icone={<ListPlus className="h-4 w-4" />} onClick={() => void importarCatalogo()}>{t('prod.importarCatalogo')}</Botao>
+          <Botao icone={<Plus className="h-4 w-4" />} onClick={() => { setErro(''); setEd({ nome_i18n: {}, area_id: areas.data?.[0]?.id, unidade: '', por_estrutura: false }); }}>{t('prod.novaAtividade')}</Botao>
+        </div>
       </div>
       <Aviso>{t('prod.explicaAtividades')}</Aviso>
       {erro && !ed && <Aviso tipo="erro">{erro}</Aviso>}
@@ -90,7 +102,7 @@ export default function Atividades() {
           {lista.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <div className="min-w-0">
-                <div className="font-medium">{textoI18n(a.nome_i18n, lng)}</div>
+                <div className="font-medium">{nomeAtividade(a, textoI18n(a.nome_i18n, lng))}</div>
                 <div className="text-xs text-slate-500">{nomeArea(a.area_id)} · {a.unidade}{a.por_estrutura ? ` · ${t('prod.porTorre')}` : ''}</div>
               </div>
               <div className="flex items-center gap-1">
@@ -116,7 +128,7 @@ export default function Atividades() {
             return (
               <li key={a.id} className="rounded-lg bg-fundo p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="font-medium text-marinho">{textoI18n(a.nome_i18n, lng)} ({a.unidade})</span>
+                  <span className="font-medium text-marinho">{nomeAtividade(a, textoI18n(a.nome_i18n, lng))} ({a.unidade})</span>
                   <Botao variante="secundario" disabled={!metasEd[a.id]} onClick={() => void salvarMeta(a)}>{t('app.salvar')}</Botao>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -139,6 +151,10 @@ export default function Atividades() {
           <Selecao rotulo={t('oc.campo.area')} value={ed?.area_id ?? ''} onChange={(e) => setEd((x) => x && { ...x, area_id: e.target.value })}>
             {(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{textoI18n(a.nome_i18n, lng)}</option>)}
           </Selecao>
+          <div className="grid grid-cols-[6rem_1fr] gap-3">
+            <Campo rotulo={t('prod.codigo')} maxLength={12} placeholder="5.1" value={ed?.codigo ?? ''} onChange={(e) => setEd((x) => x && { ...x, codigo: e.target.value })} />
+            <Campo rotulo={t('prod.grupo')} maxLength={80} placeholder="FUNDAÇÕES | ESTAIADAS" value={ed?.grupo ?? ''} onChange={(e) => setEd((x) => x && { ...x, grupo: e.target.value })} />
+          </div>
           <Campo rotulo={t('prod.unidade')} required maxLength={20} placeholder="km, m³, ha, torre" value={ed?.unidade ?? ''} onChange={(e) => setEd((x) => x && { ...x, unidade: e.target.value })} />
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" checked={Boolean(ed?.por_estrutura)} onChange={(e) => setEd((x) => x && { ...x, por_estrutura: e.target.checked })} />

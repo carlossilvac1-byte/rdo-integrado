@@ -103,7 +103,8 @@ export default function AreaDia() {
   const condMinhaServidor = (condServidor.data ?? []).find((c) => c.area_id === area && c.autor_id === eu);
   const condMinha: CondicoesDados | null = condLocal?.dados ?? (condMinhaServidor ? {
     clima_manha: (condMinhaServidor.clima_manha ?? '') as CondicoesDados['clima_manha'], clima_tarde: (condMinhaServidor.clima_tarde ?? '') as CondicoesDados['clima_tarde'],
-    condicao: (condMinhaServidor.condicao ?? '') as CondicoesDados['condicao'], efetivo: condMinhaServidor.efetivo, observacao: condMinhaServidor.observacao ?? '' } : null);
+    condicao: (condMinhaServidor.condicao ?? '') as CondicoesDados['condicao'], efetivo: condMinhaServidor.efetivo,
+    pluviometria_mm: condMinhaServidor.pluviometria_mm != null ? Number(condMinhaServidor.pluviometria_mm) : null, observacao: condMinhaServidor.observacao ?? '' } : null);
   const podeCondicoes = pode('registro.preencher') && (!rdo || rdo.status === 'em_preenchimento');
   const ocsArea = oc.lista.filter((o) => o.obra_id === obra && o.area_id === area);
   const naFila = locais.filter((r) => r.status !== 'sincronizado').length + fotos.filter((f) => idsLocais.has(f.registro_id)).length
@@ -144,7 +145,8 @@ export default function AreaDia() {
       condicoes: [
         ...(condLocal ? [{ ...condLocal.dados, autorId: eu }] : []),
         ...servidorCond.map((c) => ({ clima_manha: (c.clima_manha ?? '') as CondicoesDados['clima_manha'], clima_tarde: (c.clima_tarde ?? '') as CondicoesDados['clima_tarde'],
-          condicao: (c.condicao ?? '') as CondicoesDados['condicao'], efetivo: c.efetivo, observacao: c.observacao ?? '', autorId: c.autor_id })),
+          condicao: (c.condicao ?? '') as CondicoesDados['condicao'], efetivo: c.efetivo,
+          pluviometria_mm: c.pluviometria_mm != null ? Number(c.pluviometria_mm) : null, observacao: c.observacao ?? '', autorId: c.autor_id })),
       ],
       pessoas: pessoas.data ?? [], naFila, config: modeloVigente(modelos, obra)?.config ?? null,
       emitidoEm: new Date().toLocaleString(lng, { dateStyle: 'short', timeStyle: 'short' }),

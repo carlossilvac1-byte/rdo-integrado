@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AreaTexto, Aviso, Botao, Campo, Cartao, Modal, Selecao, Selo } from '@/components/ui';
 import { textoI18n } from '@/i18n';
 import type { Estrutura } from '@/lib/dados';
-import { fmtQtd, type Atividade, type LinhaProducao } from '@/lib/producao';
+import { fmtQtd, nomeAtividade, type Atividade, type LinhaProducao } from '@/lib/producao';
 import { agoraMs } from '@/lib/tempo';
 import { bancoLocal, type ProducaoLocal } from '@/offline/db';
 import { sincronizarAgora } from './sincronizarAgora';
@@ -86,7 +86,7 @@ export function ProducaoArea({ org, obra, data, area, atividades, estruturas, li
               <li key={l.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                 <button type="button" disabled={!editavel} className="min-w-0 flex-1 text-left disabled:cursor-default"
                   onClick={() => { setErro(''); setEd({ id: l.id, atividade_id: l.atividade_id, estrutura_id: l.estrutura_id ?? '', quantidade: String(l.quantidade), observacao: l.observacao ?? '', novo: false }); }}>
-                  <div className="font-medium text-marinho">{a ? textoI18n(a.nome_i18n, lng) : '-'}</div>
+                  <div className="font-medium text-marinho">{a ? nomeAtividade(a, textoI18n(a.nome_i18n, lng)) : '-'}</div>
                   <div className="text-slate-600">
                     {l.estrutura_id ? `${t('prod.torre')} ${torre(l.estrutura_id)}` : `${fmtQtd(l.quantidade, lng)} ${a?.unidade ?? ''}`}
                     {l.observacao ? ` · ${l.observacao}` : ''}
@@ -106,7 +106,7 @@ export function ProducaoArea({ org, obra, data, area, atividades, estruturas, li
       <Modal aberto={ed !== null} titulo={ed?.novo ? t('prod.lancar') : t('prod.editar')} aoFechar={() => setEd(null)}>
         <form onSubmit={salvar} className="space-y-3">
           <Selecao rotulo={t('prod.atividade')} value={ed?.atividade_id ?? ''} onChange={(e) => setEd((x) => x && { ...x, atividade_id: e.target.value, estrutura_id: '' })}>
-            {daArea.map((a) => <option key={a.id} value={a.id}>{textoI18n(a.nome_i18n, lng)} ({a.unidade})</option>)}
+            {daArea.map((a) => <option key={a.id} value={a.id}>{nomeAtividade(a, textoI18n(a.nome_i18n, lng))} ({a.unidade})</option>)}
           </Selecao>
           {atual?.por_estrutura ? (
             <Selecao rotulo={t('prod.torre')} required value={ed?.estrutura_id ?? ''} onChange={(e) => setEd((x) => x && { ...x, estrutura_id: e.target.value })}>

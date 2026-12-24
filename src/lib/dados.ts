@@ -4,7 +4,7 @@
  */
 import type { Esquema } from './esquema';
 import { supabase } from './supabase';
-import { gravarCache, lerCache, bancoLocal, type CondicoesLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
+import { gravarCache, lerCache, bancoLocal, type CondicoesLocal, type EfetivoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
 import type { AnexoEnviado, ApiSync } from '@/offline/sync';
 
 export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null }
@@ -63,7 +63,7 @@ export async function baixarCadastros(org: string): Promise<void> {
 }
 
 // ------------------------------------------------------------------ RDO
-export interface Rdo { id: string; organizacao_id: string; obra_id: string; data: string; numero: number; status: 'em_preenchimento' | 'consolidado' | 'fechado'; parcial: boolean; justificativa: string | null; versao_atual: number; consolidado_em: string | null; fechado_em: string | null }
+export interface Rdo { id: string; organizacao_id: string; obra_id: string; data: string; numero: number; status: 'em_preenchimento' | 'consolidado' | 'fechado'; parcial: boolean; justificativa: string | null; versao_atual: number; consolidado_em: string | null; fechado_em: string | null; comentario_contratada?: string | null; comentario_contratante?: string | null }
 export type StatusArea = 'nao_iniciado' | 'em_preenchimento' | 'pendente_validacao' | 'revisado' | 'aprovado' | 'devolvido';
 export interface RdoArea { id: string; rdo_id: string; obra_id: string; area_id: string; status: StatusArea; sem_ocorrencia: boolean; observacao: string | null; motivo_devolucao: string | null; enviado_em: string | null; aprovado_em: string | null }
 export interface RegistroServidor { id: string; rdo_area_id: string; area_id: string; formulario_versao_id: string; dados: Record<string, unknown>; revisao: number; autor_id: string; criado_em: string; atualizado_em: string }
@@ -150,17 +150,40 @@ export const apiSupabase: ApiSync = {
     if (error) throw error;
     return data;
   },
+  async salvarEfetivo(e: EfetivoLocal) {
+    const { error } = await supabase.rpc('salvar_efetivo', { p_obra: e.obra_id, p_data: e.data, p_linhas: e.linhas });
+    if (error) throw error;
+  },
   async salvarCondicoes(c: CondicoesLocal) {
     const { error } = await supabase.rpc('salvar_condicoes', { p_id: c.id, p_obra: c.obra_id, p_data: c.data, p_area: c.area_id, p_dados: c.dados });
     if (error) throw error;
   },
 };
 
-export interface CondicoesServidor { id: string; area_id: string; autor_id: string; clima_manha: string | null; clima_tarde: string | null; condicao: string | null; efetivo: number | null; observacao: string | null }
+export interface CondicoesServidor { id: string; area_id: string; autor_id: string; clima_manha: string | null; clima_tarde: string | null; condicao: string | null; efetivo: number | null; observacao: string | null; pluviometria_mm?: number | null }
+
+export interface EfetivoServidor { id: string; autor_id: string; data: string; categoria: 'direta' | 'indireta' | 'equipamento'; empresa: string; descricao: string; quantidade: number; ordem: number }
+
+/** Efetivo do dia visível ao usuário (o próprio; quem vê o geral, todos). Banco sem a tabela: vazio. */
+export const obterEfetivo = (obra: string, data: string) => redeOuCache<EfetivoServidor[]>(`efetivo:${obra}:${data}`, async () => {
+  const r = await supabase.from('efetivo_dia').select('id,autor_id,data,categoria,empresa,descricao,quantidade,ordem')
+    .eq('obra_id', obra).eq('data', data).is('excluido_em', null).order('ordem');
+  if (r.error && /PGRST205|42P01/.test(String((r.error as { code?: string }).code))) return [];
+  return ok(r) as EfetivoServidor[];
+});
+
+/** Última lista do próprio usuário antes da data (para "copiar do dia anterior"). */
+export async function ultimoEfetivo(obra: string, antes: string, eu: string): Promise<EfetivoServidor[]> {
+  const r = await supabase.from('efetivo_dia').select('id,autor_id,data,categoria,empresa,descricao,quantidade,ordem')
+    .eq('obra_id', obra).eq('autor_id', eu).lt('data', antes).is('excluido_em', null).order('data', { ascending: false }).order('ordem').limit(300);
+  if (r.error) return [];
+  const lista = (r.data ?? []) as EfetivoServidor[];
+  return lista.filter((x) => x.data === lista[0]?.data);
+}
 
 /** Condições do dia que o usuário pode ver (as próprias; quem vê o geral, todas). Banco sem a tabela: lista vazia. */
 export const obterCondicoes = (obra: string, data: string) => redeOuCache<CondicoesServidor[]>(`condicoes:${obra}:${data}`, async () => {
-  const r = await supabase.from('condicoes_dia').select('id,area_id,autor_id,clima_manha,clima_tarde,condicao,efetivo,observacao')
+  const r = await supabase.from('condicoes_dia').select('*')
     .eq('obra_id', obra).eq('data', data).is('excluido_em', null).order('criado_em');
   if (r.error && /PGRST205|42P01/.test(String((r.error as { code?: string }).code))) return [];
   return ok(r) as CondicoesServidor[];

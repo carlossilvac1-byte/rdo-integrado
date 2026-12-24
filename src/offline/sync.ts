@@ -6,7 +6,7 @@
  * - Conflito de revisão fica marcado para o usuário decidir.
  */
 import { useSyncExternalStore } from 'react';
-import { bancoLocal, type CondicoesLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
+import { bancoLocal, type CondicoesLocal, type EfetivoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
 import { extensao, sha256 } from './fotos';
 
 export type EstadoSync = 'online' | 'offline' | 'sincronizando' | 'sincronizado' | 'erro';
@@ -20,6 +20,7 @@ export interface ApiSync {
   excluirProducao(id: string): Promise<void>;
   salvarOcorrencia(o: OcorrenciaLocal, opId: string, anexos: AnexoEnviado[]): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown> }>;
   salvarCondicoes(c: CondicoesLocal): Promise<void>;
+  salvarEfetivo(e: EfetivoLocal): Promise<void>;
 }
 
 /** Foto de ocorrência já no Storage, registrada junto com a ocorrência. */
@@ -56,14 +57,15 @@ export function useSync() {
 }
 
 export async function contarPendentes(): Promise<number> {
-  const [regs, fotos, prod, ocs, cond] = await Promise.all([
+  const [regs, fotos, prod, ocs, cond, efet] = await Promise.all([
     bancoLocal.registros.where('status').anyOf('pendente', 'erro', 'conflito').count(),
     bancoLocal.fotos.filter((f) => f.alvo !== 'ocorrencia').count(),
     bancoLocal.producao.where('status').anyOf('pendente', 'erro').count(),
     bancoLocal.ocorrencias.where('status').anyOf('pendente', 'erro', 'conflito').count(),
     bancoLocal.condicoes.where('status').anyOf('pendente', 'erro').count(),
+    bancoLocal.efetivo.where('status').anyOf('pendente', 'erro').count(),
   ]);
-  return regs + fotos + prod + ocs + cond;
+  return regs + fotos + prod + ocs + cond + efet;
 }
 
 // ------------------------------------------------------------------ ciclo
@@ -204,6 +206,19 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
         houveErro = true;
       }
     }
+    // 7. Efetivo do dia (substitui a lista da pessoa no dia: reenviar não duplica)
+    for (const f of await bancoLocal.efetivo.where('status').equals('pendente').toArray()) {
+      try {
+        await api.salvarEfetivo(f);
+        const atual = await bancoLocal.efetivo.get(f.id);
+        if (atual && atual.atualizado_em === f.atualizado_em) await bancoLocal.efetivo.update(f.id, { status: 'sincronizado', erro: undefined });
+      } catch (e) {
+        if (ehErroDeRede(e)) throw e;
+        await bancoLocal.efetivo.update(f.id, { status: 'erro', erro: msg(e) });
+        houveErro = true;
+      }
+    }
+    if (!houveErro && (await bancoLocal.efetivo.where('status').equals('erro').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.condicoes.where('status').equals('erro').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.registros.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.producao.where('status').equals('erro').count()) > 0) houveErro = true;

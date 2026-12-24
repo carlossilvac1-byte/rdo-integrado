@@ -173,7 +173,12 @@
       "status": {
         "ativa": "Activa",
         "arquivada": "Archivada"
-      }
+      },
+      "dadosContrato": "Datos del contrato (encabezado del RDO)",
+      "contrato": "Contrato",
+      "cliente": "Cliente",
+      "dataOs": "Fecha de la orden de servicio",
+      "horario": "Horario de trabajo"
     },
     "torres": {
       "importar": "Pegar lista simple",
@@ -534,7 +539,16 @@
     "titulo": "Título del documento",
     "todaOrganizacao": "Toda la organización",
     "usarComoPadrao": "Usar como predeterminada",
-    "vale": "Vale para"
+    "vale": "Vale para",
+    "layout": "Diseño del PDF del RDO General",
+    "layoutOp": {
+      "padrao": "Estándar RDO Integrado (por área)",
+      "construtora": "Modelo de la constructora (contrato, personal, actividades por ítem)"
+    },
+    "layoutExplica": "Usa los datos del contrato de la obra, el personal del día, el catálogo de actividades (ítem y grupo), los impedimentos de las torres y los comentarios del RDO.",
+    "codigoDoc": "Código del documento",
+    "revisaoDoc": "Revisión",
+    "assinaturaDica": "Nombre | Cargo"
   },
   "oc": {
     "acao": {
@@ -701,7 +715,12 @@
     "torre": "Torre",
     "torres": "Torres",
     "ultimosDias": "Últimos {{n}} días",
-    "unidade": "Unidad"
+    "unidade": "Unidad",
+    "importarCatalogo": "Importar catálogo de LT",
+    "catalogoImportado_one": "{{count}} actividad agregada del catálogo de LT.",
+    "catalogoImportado_other": "{{count}} actividades agregadas del catálogo de LT.",
+    "codigo": "Ítem",
+    "grupo": "Grupo"
   },
   "lista": {
     "titulo": "Importar Lista de Construcción (Excel)",
@@ -762,7 +781,10 @@
       "praticavel": "Practicable",
       "parcial": "Practicable en parte",
       "impraticavel": "Impracticable"
-    }
+    },
+    "pluviometria": "Pluviometría",
+    "pluviometriaMm": "Pluviometría (mm)",
+    "erroPluviometria": "La pluviometría debe estar entre 0 y 1000 mm."
   },
   "ind": {
     "cartao": "Informe del día",
@@ -804,5 +826,96 @@
     "fotosFaltando_one": "{{count}} no disponible sin internet",
     "fotosFaltando_other": "{{count}} no disponibles sin internet",
     "registro": "Enviar este registro con las fotos"
+  },
+  "imp": {
+    "rotuloTorre": "Impedimento de la torre {{torre}}",
+    "liberada": "Liberada",
+    "tipo": {
+      "projeto": "Def. proyecto",
+      "fundiario": "Emb. predial",
+      "equipe_campo": "Emb. verificado por equipos de campo",
+      "situacao_combinada": "Imped. por situación combinada",
+      "ambiental": "Imped. ambientales"
+    }
+  },
+  "efet": {
+    "titulo": "Personal y equipos del día",
+    "copiar": "Copiar del último día",
+    "editarMeu": "Editar el mío",
+    "informar": "Informar",
+    "vazio": "No se informó personal en este día.",
+    "somaTodos": "Suma de todos los informes del día.",
+    "total": "Total",
+    "totalMaoObra": "Total mano de obra (indirecta + directa)",
+    "semAnterior": "No hay un informe anterior suyo en esta obra para copiar.",
+    "erroLinha": "Cada línea necesita empresa, función/descripción y cantidad entre 1 y 5000.",
+    "cat": {
+      "indireta": "Mano de obra indirecta",
+      "direta": "Mano de obra directa",
+      "equipamento": "Equipo"
+    },
+    "categoria": "Tipo",
+    "empresa": "Empresa",
+    "funcao": "Función",
+    "descricao": "Descripción",
+    "qtd": "Cant.",
+    "adicionar": "Agregar línea"
+  },
+  "coment": {
+    "titulo": "Comentarios del RDO",
+    "contratada": "Comentarios Contratista",
+    "contratante": "Comentarios Contratante"
+  },
+  "pdfc": {
+    "titulo": "RDO - INFORME DIARIO DE OBRA",
+    "numero": "Nº",
+    "contrato": "Contrato",
+    "dataOs": "Fecha Orden Servicio",
+    "inicio": "Inicio Contrato",
+    "projeto": "Proyecto",
+    "termino": "Fin Contrato",
+    "cliente": "Cliente",
+    "duracao": "Duración Restante",
+    "condicoes": "Condiciones Climáticas",
+    "manha": "Mañana",
+    "tarde": "Tarde",
+    "pluviometria": "Pluviometría",
+    "horario": "Horario de TRAB.",
+    "bom": "Bueno",
+    "parcial": "Parcial",
+    "chuva": "Lluvia",
+    "efetivo": "Personal",
+    "maoIndireta": "MANO DE OBRA INDIRECTA",
+    "maoDireta": "MANO DE OBRA DIRECTA",
+    "empresa": "EMPRESA",
+    "funcao": "FUNCIÓN",
+    "qtd": "CANT.",
+    "total": "TOTAL",
+    "totalIndDir": "TOTAL INDIRECTA / DIRECTA",
+    "equipamentos": "EQUIPOS",
+    "descricao": "Descripción",
+    "atividades": "Actividades ejecutadas",
+    "item": "Ítem",
+    "atividade": "Actividad",
+    "und": "Und.",
+    "qtdAbrev": "Cant.",
+    "semGrupo": "OTRAS ACTIVIDADES",
+    "semAtividades": "Ninguna actividad registrada",
+    "impedimentos": "Impedimentos de la construcción",
+    "impedimento": "IMPEDIMENTO",
+    "torres": "Torres",
+    "totalImpedidas": "Total impedidas",
+    "totalLiberadas": "Total liberadas construcción",
+    "comentarios": "Comentarios",
+    "fiscalizacao": "Fiscalización y ocurrencias del día",
+    "registrosAreas": "Registros de las áreas",
+    "assinaturas": "Firmas",
+    "contratada": "Contratista",
+    "contratante": "Contratante",
+    "fotos": "Registros fotográficos",
+    "imagem": "Imagen",
+    "fotoIndisponivel": "Foto no disponible",
+    "codigo": "Código",
+    "revisao": "Revisión"
   }
 }
