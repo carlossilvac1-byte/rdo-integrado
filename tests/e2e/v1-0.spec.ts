@@ -58,6 +58,7 @@ test.describe('ocorrências e pendências', () => {
     await page.getByLabel('Título').fill('Falta de stub na T-002');
     await page.getByLabel('Gravidade').selectOption('alta');
     await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect.poll(() => chamadas.filter((c) => c.rota.endsWith('salvar_ocorrencia')).length, { timeout: 15000 }).toBe(1);
     await expect(page.getByTestId('indicador-conexao')).toHaveAttribute('data-estado', 'sincronizado', { timeout: 15000 });
     const criada = chamadas.find((c) => c.rota.endsWith('salvar_ocorrencia'))!;
     expect(criada.corpo).toMatchObject({ p_obra: OBRA, p_area: AREA_ENG, p_revisao_base: 0, p_dados: { tipo: 'pendencia', titulo: 'Falta de stub na T-002', gravidade: 'alta' } });
