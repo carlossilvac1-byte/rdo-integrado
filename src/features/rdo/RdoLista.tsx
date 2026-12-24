@@ -7,6 +7,7 @@ import { Aviso, Botao, Campo, Cartao, Selecao, Selo } from '@/components/ui';
 import { dataBr, diasAtras, hojeIso, listarAreasDosRdos, listarRdos, numeroRdo } from '@/lib/dados';
 import { useCadastros } from './hooks';
 import { corStatusRdo } from './status';
+import { progressoAreas } from '@/features/relatorios/modelo';
 
 export default function RdoLista() {
   const { t, i18n } = useTranslation();
@@ -43,13 +44,13 @@ export default function RdoLista() {
           <ul className="divide-y divide-slate-100">
             {lista.map((r) => {
               const as = (areas.data ?? []).filter((a) => a.rdo_id === r.id);
-              const aprovadas = as.filter((a) => a.status === 'aprovado').length;
+              const pr = progressoAreas(as);
               return (
                 <li key={r.id}>
                   <Link to={`/rdo/${r.obra_id}/${r.data}`} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <div className="font-semibold text-marinho">{numeroRdo(codigo(r.obra_id), r.numero)}</div>
-                      <div className="text-sm text-slate-600">{dataBr(r.data, i18n.language)} · {t('rdo.areasAprovadas', { n: aprovadas, total: as.length })}</div>
+                      <div className="text-sm text-slate-600">{dataBr(r.data, i18n.language)} · {pr.comAtividade ? t('rdo.progresso', { n: pr.aprovadas, total: pr.comAtividade }) : t('rdo.nenhumaAtividade')}</div>
                     </div>
                     <div className="flex items-center gap-2">
                       <Selo cor={corStatusRdo[r.status]}>{t(`rdo.status.${r.status}`)}{r.parcial ? ` · ${t('rdo.parcial')}` : ''}</Selo>

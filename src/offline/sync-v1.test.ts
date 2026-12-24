@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { bancoLocal, type OcorrenciaLocal, type ProducaoLocal } from './db';
+import { bancoLocal, type CondicoesLocal, type OcorrenciaLocal, type ProducaoLocal } from './db';
 import { contarPendentes, sincronizar, type ApiSync } from './sync';
 
 const prod = (id: string, extra: Partial<ProducaoLocal> = {}): ProducaoLocal => ({
@@ -29,11 +29,12 @@ function api(): ApiSync & { chamadas: string[] } {
     salvarProducao: vi.fn(async (p, op) => { chamadas.push(`producao:${p.id}:${op}`); }),
     excluirProducao: vi.fn(async (id) => { chamadas.push(`excluirProducao:${id}`); }),
     salvarOcorrencia: vi.fn(async (o, op, anexos) => { chamadas.push(`ocorrencia:${o.id}:${op}:${anexos.map((a: { id: string; fase: string }) => `${a.id}/${a.fase}`).join(',')}`); return { situacao: 'ok' as const, revisao: o.revisao + 1 }; }),
+    salvarCondicoes: vi.fn(async (c) => { chamadas.push(`condicoes:${c.id}`); }),
   };
 }
 
 beforeEach(async () => {
-  await Promise.all([bancoLocal.registros.clear(), bancoLocal.fotos.clear(), bancoLocal.producao.clear(), bancoLocal.ocorrencias.clear()]);
+  await Promise.all([bancoLocal.registros.clear(), bancoLocal.fotos.clear(), bancoLocal.producao.clear(), bancoLocal.ocorrencias.clear(), bancoLocal.condicoes.clear()]);
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
 });
 
@@ -107,5 +108,32 @@ describe('fila v1.0: ocorrências', () => {
     await sincronizar(a);
     expect(a.chamadas).toEqual([]);
     expect(await contarPendentes()).toBe(0);
+  });
+});
+
+describe('fila v1.2: condições do dia', () => {
+  const cond = (id: string, atualizado_em = 1): CondicoesLocal => ({ id, org: 'o', obra_id: 'ob', data: '2026-12-24', area_id: 'a', status: 'pendente', atualizado_em,
+    dados: { clima_manha: 'bom', clima_tarde: 'chuva', condicao: 'parcial', efetivo: 10, observacao: '' } });
+
+  it('sobe as condições, conta como pendente e marca sincronizado', async () => {
+    await bancoLocal.condicoes.put(cond('c1'));
+    expect(await contarPendentes()).toBe(1);
+    const a = api();
+    expect(await sincronizar(a)).toBe('sincronizado');
+    expect(a.chamadas).toContain('condicoes:c1');
+    expect((await bancoLocal.condicoes.get('c1'))?.status).toBe('sincronizado');
+    expect(await contarPendentes()).toBe(0);
+  });
+
+  it('recusa do servidor vira erro visível; queda de rede mantém pendente', async () => {
+    await bancoLocal.condicoes.put(cond('c2'));
+    const a = api();
+    a.salvarCondicoes = vi.fn(async () => { throw { code: '22023', message: 'O RDO deste dia já foi consolidado' }; });
+    expect(await sincronizar(a)).toBe('erro');
+    expect(await bancoLocal.condicoes.get('c2')).toMatchObject({ status: 'erro', erro: 'O RDO deste dia já foi consolidado' });
+    await bancoLocal.condicoes.put(cond('c3'));
+    a.salvarCondicoes = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    await sincronizar(a);
+    expect((await bancoLocal.condicoes.get('c3'))?.status).toBe('pendente');
   });
 });

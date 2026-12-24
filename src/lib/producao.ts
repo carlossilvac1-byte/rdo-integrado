@@ -22,9 +22,14 @@ export const obterProducaoArea = (rdoArea: string) => redeOuCache<ProducaoServid
     .eq('rdo_area_id', rdoArea).is('excluido_em', null).order('criado_em')) as ProducaoServidor[]);
 
 /** Torres já lançadas por atividade na obra (aviso antes de lançar de novo; o servidor confere). */
-export const obterTorresLancadas = (obra: string) => redeOuCache<{ atividade_id: string; estrutura_id: string }[]>(`torres_lancadas:${obra}`, async () =>
-  ok(await supabase.from('producao').select('atividade_id,estrutura_id').eq('obra_id', obra).is('excluido_em', null)
-    .not('estrutura_id', 'is', null)) as { atividade_id: string; estrutura_id: string }[]);
+export const obterTorresLancadas = (obra: string) => redeOuCache<{ atividade_id: string; estrutura_id: string }[]>(`torres_lancadas:${obra}`, async () => {
+  // v1.2: função do servidor (o fiscal não lê o lançamento dos colegas); banco antigo: leitura direta
+  const r = await supabase.rpc('torres_lancadas', { p_obra: obra });
+  if (!r.error) return r.data as { atividade_id: string; estrutura_id: string }[];
+  if (!/PGRST202|42883/.test(String((r.error as { code?: string }).code))) throw r.error;
+  return ok(await supabase.from('producao').select('atividade_id,estrutura_id').eq('obra_id', obra).is('excluido_em', null)
+    .not('estrutura_id', 'is', null)) as { atividade_id: string; estrutura_id: string }[];
+});
 
 export const obterIndicadores = (obra: string, inicio: string, fim: string) => redeOuCache<Indicadores>(`indicadores:${obra}:${inicio}:${fim}`, async () => {
   const r = ok(await supabase.rpc('indicadores_producao', { p_obra: obra, p_inicio: inicio, p_fim: fim })) as Indicadores;
@@ -37,7 +42,7 @@ export const obterIndicadores = (obra: string, inicio: string, fim: string) => r
   };
 });
 
-export interface LinhaProducao { id: string; atividade_id: string; estrutura_id: string | null; quantidade: number; observacao: string | null; local?: ProducaoLocal }
+export interface LinhaProducao { id: string; atividade_id: string; estrutura_id: string | null; quantidade: number; observacao: string | null; local?: ProducaoLocal; autor_id?: string | null }
 
 /** Lançamentos da área: o que está no aparelho e ainda não subiu prevalece sobre o servidor. */
 export function mesclarProducao(locais: ProducaoLocal[], servidor: ProducaoServidor[]): LinhaProducao[] {
@@ -48,7 +53,7 @@ export function mesclarProducao(locais: ProducaoLocal[], servidor: ProducaoServi
     const l = pendentes.get(s.id);
     if (l?.excluir) continue;
     out.push(l ? { id: l.id, atividade_id: l.atividade_id, estrutura_id: l.estrutura_id, quantidade: l.quantidade ?? 1, observacao: l.observacao || null, local: l }
-      : { id: s.id, atividade_id: s.atividade_id, estrutura_id: s.estrutura_id, quantidade: Number(s.quantidade), observacao: s.observacao });
+      : { id: s.id, atividade_id: s.atividade_id, estrutura_id: s.estrutura_id, quantidade: Number(s.quantidade), observacao: s.observacao, autor_id: s.autor_id });
     pendentes.delete(s.id);
   }
   for (const l of pendentes.values()) {

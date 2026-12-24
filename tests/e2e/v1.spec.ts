@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { AREA_ENG, OBRA, ORG, dataHoje, entrar, simularSupabase } from './supabase-simulado';
+import { AREA_ENG, AREA_SSO, OBRA, ORG, dataHoje, entrar, simularSupabase } from './supabase-simulado';
 
 const FOTO = 'tests/fixtures/foto-paisagem.jpg';
 
@@ -88,10 +88,11 @@ test.describe('gestão: RDO Geral e relatórios', () => {
     const chamadas = await simularSupabase(page, 'admin');
     await entrar(page);
     await expect(page.getByRole('heading', { name: /Olá/ })).toBeVisible();
-    // Prepara o dia: Engenharia aprovada, SSO pendente
+    // Prepara o dia: Engenharia aprovada, SSO com lançamento ainda não aprovado (área sem atividade não seria pendência)
     const est = chamadas.estado.tabelas;
     est.rdos!.push({ id: 'rdo-x', organizacao_id: ORG, obra_id: OBRA, data: dataHoje(), numero: 7, status: 'em_preenchimento', parcial: false, justificativa: null, versao_atual: 0 });
     est.rdo_areas!.push({ id: 'ra-eng', rdo_id: 'rdo-x', obra_id: OBRA, area_id: AREA_ENG, status: 'aprovado', sem_ocorrencia: false });
+    est.rdo_areas!.push({ id: 'ra-sso', rdo_id: 'rdo-x', obra_id: OBRA, area_id: AREA_SSO, status: 'em_preenchimento', sem_ocorrencia: false });
     await page.goto(`/#/rdo/${OBRA}/${dataHoje()}`);
     await expect(page.getByRole('heading', { name: 'TN13-0007' })).toBeVisible();
     await page.getByRole('button', { name: 'Consolidar' }).click();

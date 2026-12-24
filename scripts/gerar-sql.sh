@@ -25,4 +25,8 @@ TXT
   cabecalho "atualização para a v1.1 (Lista de Construção)" "Para banco já na v1.0 (pode ser reexecutado)."
   for f in supabase/migrations/2026122400050*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
 } > supabase/scripts/atualizar-v1.1.sql
+{
+  cabecalho "atualização para a v1.2 (relatório individual do fiscal)" "Para banco já na v1.1 (pode ser reexecutado)."
+  for f in supabase/migrations/2026122400060*.sql; do printf '\n-- >>> %s\n' "$(basename "$f")"; cat "$f"; done
+} > supabase/scripts/atualizar-v1.2.sql
 wc -c supabase/scripts/*.sql

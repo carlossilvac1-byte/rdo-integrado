@@ -9,7 +9,8 @@ import { baixarPdfRdo, compartilharResumoRdo } from '@/features/relatorios/compa
 import { textoI18n } from '@/i18n';
 import { dataBr, numeroRdo } from '@/lib/dados';
 import { mensagemDeErro } from '@/lib/erros';
-import { podeNaArea } from '@/lib/permissions';
+import { podeNaArea, podeVerGeral } from '@/lib/permissions';
+import { progressoAreas } from '@/features/relatorios/modelo';
 import { supabase } from '@/lib/supabase';
 import { useOnline } from '@/hooks/useOnline';
 import { useCadastros, useLocais, useRdoDia } from './hooks';
@@ -41,14 +42,19 @@ export default function RdoPainel() {
   if (!o || rdoQ.isLoading || areas.isLoading) return <Carregando texto={t('app.carregando')} />;
   const rdo = rdoQ.data?.rdo ?? null;
   const rdoAreas = rdoQ.data?.areas ?? [];
-  const ativas = (areas.data ?? []).filter((a) => a.ativa);
   const pode = (p: string) => podeNaArea(contexto, orgAtual, obra, null, p);
-  const pendentes = ativas.filter((a) => (rdoAreas.find((x) => x.area_id === a.id)?.status ?? 'nao_iniciado') !== 'aprovado');
+  const verGeral = podeVerGeral(contexto, orgAtual, obra);
+  // Fiscal vê só as áreas em que atua; quem vê o geral, todas
+  const ativas = (areas.data ?? []).filter((a) => a.ativa && (verGeral || podeNaArea(contexto, orgAtual, obra, a.id, 'registro.ver')));
+  const situacao = (id: string) => rdoAreas.find((x) => x.area_id === id) ?? { status: 'nao_iniciado' as const, sem_ocorrencia: false };
+  const prog = progressoAreas(ativas.map((a) => ({ ...situacao(a.id), id: a.id })));
+  const pendentes = ativas.filter((a) => prog.pendentes.some((p) => p.id === a.id));
+  const semAtividade = (id: string) => { const x = situacao(id); return x.status === 'nao_iniciado' && !x.sem_ocorrencia; };
 
   async function executar() {
     if (!rdo) return;
     setErro('');
-    if (acao === 'consolidar' && pendentes.length > 0 && !texto.trim()) return setErro(t('rdo.justificativaObrigatoria'));
+    if (acao === 'consolidar' && (pendentes.length > 0 || prog.aprovadas === 0) && !texto.trim()) return setErro(t('rdo.justificativaObrigatoria'));
     if (acao === 'reabrir' && !texto.trim()) return setErro(t('rdo.motivoObrigatorio'));
     setOcupado(true);
     const r = acao === 'consolidar' ? await supabase.rpc('consolidar_rdo', { p_rdo: rdo.id, p_justificativa: texto.trim() || null })
@@ -88,7 +94,9 @@ export default function RdoPainel() {
       {aviso && <Aviso tipo="sucesso">{aviso}</Aviso>}
       {erro && !acao && <Aviso tipo="erro">{erro}</Aviso>}
 
-      <Cartao titulo={t('rdo.areas')} acao={<span className="text-sm text-slate-500">{t('rdo.areasAprovadas', { n: ativas.length - pendentes.length, total: ativas.length })}</span>}>
+      {!verGeral && <Aviso>{t('ind.dicaPainel')}</Aviso>}
+      <Cartao titulo={verGeral ? t('rdo.areas') : t('rdo.minhasAreas')} acao={<span className="text-sm text-slate-500" data-testid="progresso">
+        {prog.comAtividade ? t('rdo.progresso', { n: prog.aprovadas, total: prog.comAtividade }) : t('rdo.nenhumaAtividade')}</span>}>
         <ul className="grid gap-2 sm:grid-cols-2">
           {ativas.map((a) => {
             const ra = rdoAreas.find((x) => x.area_id === a.id);
@@ -101,7 +109,7 @@ export default function RdoPainel() {
                   <div className="min-w-0">
                     <div className="truncate font-semibold text-marinho">{textoI18n(a.nome_i18n, i18n.language)}</div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      <Selo cor={corStatusArea[st]}>{t(`area.status.${st}`)}</Selo>
+                      {semAtividade(a.id) ? <Selo>{t('rel.semAtividade')}</Selo> : <Selo cor={corStatusArea[st]}>{t(`area.status.${st}`)}</Selo>}
                       {ra?.sem_ocorrencia && <Selo>{t('area.semOcorrencia')}</Selo>}
                       {nLocal > 0 && <Selo cor="amarelo">{t('sync.naFilaN', { count: nLocal })}</Selo>}
                     </div>
@@ -114,7 +122,7 @@ export default function RdoPainel() {
         </ul>
       </Cartao>
 
-      {rdo && (
+      {rdo && (verGeral || pode('rdo.consolidar') || pode('rdo.fechar') || pode('rdo.reabrir')) && (
         <Cartao titulo={t('rdo.geral')}>
           <div className="flex flex-wrap gap-2">
             {rdo.status === 'em_preenchimento' && pode('rdo.consolidar') && (
@@ -123,7 +131,7 @@ export default function RdoPainel() {
               <Botao icone={<Lock className="h-4 w-4" />} disabled={!online} onClick={() => { setAcao('fechar'); setErro(''); }}>{t('rdo.fechar')}</Botao>)}
             {rdo.status !== 'em_preenchimento' && pode('rdo.reabrir') && (
               <Botao variante="secundario" icone={<RotateCcw className="h-4 w-4" />} disabled={!online} onClick={() => { setAcao('reabrir'); setErro(''); }}>{t('rdo.reabrir')}</Botao>)}
-            {pode('relatorio.gerar') && <>
+            {verGeral && pode('relatorio.gerar') && <>
               <Botao variante="secundario" icone={<FileDown className="h-4 w-4" />} disabled={!online} carregando={ocupado && !acao} onClick={() => void relatorio('pdf')}>{t('rel.pdf')}</Botao>
               <Botao variante="secundario" icone={<MessageCircle className="h-4 w-4" />} disabled={!online} onClick={() => void relatorio('whatsapp')}>{t('rel.whatsapp')}</Botao>
             </>}
@@ -148,7 +156,10 @@ export default function RdoPainel() {
         {acao === 'consolidar' && (pendentes.length > 0 ? <>
           <Aviso tipo="erro">{t('rdo.pendentesAviso', { areas: pendentes.map((a) => textoI18n(a.nome_i18n, i18n.language)).join(', ') })}</Aviso>
           <AreaTexto rotulo={t('rdo.justificativa')} required value={texto} onChange={(e) => setTexto(e.target.value)} />
-        </> : <p className="text-sm">{t('rdo.consolidarOk')}</p>)}
+        </> : prog.aprovadas === 0 ? <>
+          <Aviso tipo="erro">{t('rdo.nenhumaAprovada')}</Aviso>
+          <AreaTexto rotulo={t('rdo.justificativa')} required value={texto} onChange={(e) => setTexto(e.target.value)} />
+        </> : <p className="text-sm">{t('rdo.consolidarOk', { semAtividade: prog.semAtividade })}</p>)}
         {acao === 'fechar' && <p className="text-sm">{t('rdo.fecharAviso')}</p>}
         {acao === 'reabrir' && <AreaTexto rotulo={t('rdo.motivoReabertura')} required value={texto} onChange={(e) => setTexto(e.target.value)} />}
         {erro && <Aviso tipo="erro">{erro}</Aviso>}

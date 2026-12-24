@@ -4,7 +4,7 @@
  */
 import type { Esquema } from './esquema';
 import { supabase } from './supabase';
-import { gravarCache, lerCache, bancoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
+import { gravarCache, lerCache, bancoLocal, type CondicoesLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
 import type { AnexoEnviado, ApiSync } from '@/offline/sync';
 
 export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null }
@@ -150,7 +150,21 @@ export const apiSupabase: ApiSync = {
     if (error) throw error;
     return data;
   },
+  async salvarCondicoes(c: CondicoesLocal) {
+    const { error } = await supabase.rpc('salvar_condicoes', { p_id: c.id, p_obra: c.obra_id, p_data: c.data, p_area: c.area_id, p_dados: c.dados });
+    if (error) throw error;
+  },
 };
+
+export interface CondicoesServidor { id: string; area_id: string; autor_id: string; clima_manha: string | null; clima_tarde: string | null; condicao: string | null; efetivo: number | null; observacao: string | null }
+
+/** Condições do dia que o usuário pode ver (as próprias; quem vê o geral, todas). Banco sem a tabela: lista vazia. */
+export const obterCondicoes = (obra: string, data: string) => redeOuCache<CondicoesServidor[]>(`condicoes:${obra}:${data}`, async () => {
+  const r = await supabase.from('condicoes_dia').select('id,area_id,autor_id,clima_manha,clima_tarde,condicao,efetivo,observacao')
+    .eq('obra_id', obra).eq('data', data).is('excluido_em', null).order('criado_em');
+  if (r.error && /PGRST205|42P01/.test(String((r.error as { code?: string }).code))) return [];
+  return ok(r) as CondicoesServidor[];
+});
 
 export async function registrosLocais(obra: string, data: string, area: string) {
   return (await bancoLocal.registros.where('[obra_id+data]').equals([obra, data]).toArray()).filter((r) => r.area_id === area && !r.excluir);

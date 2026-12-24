@@ -1,16 +1,18 @@
 /** Monta o modelo a partir do Supabase e entrega PDF / resumo pelo compartilhamento nativo. */
 import i18n, { textoI18n } from '@/i18n';
-import { dataBr, numeroRdo, obterVersao, urlsAssinadas, type Anexo, type RdoArea, type RegistroServidor } from '@/lib/dados';
+import { dataBr, numeroRdo, obterCondicoes, obterVersao, urlsAssinadas, type Anexo, type RdoArea, type RegistroServidor } from '@/lib/dados';
+import { bancoLocal } from '@/offline/db';
+import { montarModeloIndividual, textoCondicoes, type EntradaIndividual } from './individual';
 import { campos } from '@/lib/esquema';
 import { supabase } from '@/lib/supabase';
-import { aplicarConfig, linhasDoRegistro, resumoWhatsApp, type ModeloRdo, type Textos } from './modelo';
+import { aplicarConfig, linhasDoRegistro, resumoIndividual, resumoWhatsApp, type ModeloRdo, type Textos } from './modelo';
 import { configEfetiva, modeloVigente, obterModelos } from './config';
 import { obterAtividades } from '@/lib/producao';
 import type { ImagemRel } from './pdf';
 
 const ok = <T>(r: { data: T | null; error: unknown }): T => { if (r.error) throw r.error; return r.data as T; };
 
-function textos(idioma: string): Textos {
+export function textos(idioma: string): Textos {
   const t = i18n.getFixedT(idioma);
   return { sim: t('form.sim'), nao: t('form.nao'), t: (k, o) => String(t(k, (o ?? {}) as any)) };
 }
@@ -27,12 +29,13 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
     supabase.from('estruturas').select('id,numero').eq('obra_id', rdo.obra_id).then(ok) as Promise<{ id: string; numero: string }[]>,
     supabase.rpc('participantes_rdo', { p_rdo: rdoId }).then(ok) as Promise<{ id: string; nome: string }[]>,
   ]);
-  const [modelos, atividades, producao, ocorrencias] = await Promise.all([
+  const [modelos, atividades, producao, ocorrencias, condicoes] = await Promise.all([
     obterModelos(rdo.organizacao_id).catch(() => []),
     obterAtividades(rdo.organizacao_id).catch(() => []),
     supabase.from('producao').select('area_id,atividade_id,estrutura_id,quantidade,observacao,criado_em').eq('rdo_id', rdoId).is('excluido_em', null).order('criado_em').then(ok) as Promise<any[]>,
     supabase.from('ocorrencias').select('tipo,titulo,categoria,gravidade,status,area_id,prazo,responsavel_id,responsavel_nome').eq('obra_id', rdo.obra_id)
       .eq('data_ocorrencia', rdo.data).is('excluido_em', null).order('criado_em').then(ok) as Promise<any[]>,
+    obterCondicoes(rdo.obra_id, rdo.data).catch(() => []),
   ]);
   const idsTrans = [rdoId, ...ras.map((r) => r.id)];
   const transicoes = ok(await supabase.from('transicoes').select('entidade,entidade_id,de,para,justificativa,ator_id,em').in('entidade_id', idsTrans).order('em')) as any[];
@@ -64,7 +67,10 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
     areas: ordemAreas.map((a) => {
       const ra = ras.find((r) => r.area_id === a.id);
       const status = ra?.status ?? 'nao_iniciado';
+      const semAtividade = status === 'nao_iniciado' && !ra?.sem_ocorrencia
+        && !regs.some((r) => r.area_id === a.id) && !producao.some((p) => p.area_id === a.id);
       return {
+        semAtividade,
         chave: a.chave, nome: textoI18n(a.nome_i18n, idioma), status, statusTexto: st(status),
         semOcorrencia: Boolean(ra?.sem_ocorrencia), observacao: ra?.observacao ?? null, motivoDevolucao: ra?.motivo_devolucao ?? null,
         registros: regs.filter((r) => r.area_id === a.id).map((r) => {
@@ -94,6 +100,9 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
       return { area: nomeArea(p.area_id), atividade: textoI18n(atv?.nome_i18n, idioma), unidade: atv?.unidade ?? '', torre: nomeTorre(p.estrutura_id),
         quantidade: q, quantidadeTexto: q.toLocaleString(idioma, { maximumFractionDigits: 3 }), observacao: p.observacao };
     }),
+    condicoes: condicoes.map((c) => ({ area: nomeArea(c.area_id), fiscal: nomePessoa(c.autor_id),
+      ...textoCondicoes({ clima_manha: (c.clima_manha ?? '') as never, clima_tarde: (c.clima_tarde ?? '') as never, condicao: (c.condicao ?? '') as never,
+        efetivo: c.efetivo, observacao: c.observacao ?? '' }, tx) })),
     ocorrencias: ocorrencias.map((o) => ({
       tipo: tx.t(`oc.tipo.${o.tipo}`), titulo: o.titulo, categoria: tx.t(`oc.categoria.${o.categoria}`), gravidade: tx.t(`oc.gravidade.${o.gravidade}`),
       gravidadeChave: o.gravidade, status: tx.t(`oc.status.${o.status}`), area: nomeArea(o.area_id), prazo: o.prazo ? dataBr(o.prazo, idioma) : null,
@@ -102,21 +111,36 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
   });
 }
 
-/** Baixa e reduz as fotos para o PDF (lado maior 1000 px). Foto que falhar vira aviso no PDF. */
+/** Reduz a foto para o PDF (lado maior 1000 px, JPEG). */
+async function reduzir(blob: Blob): Promise<ImagemRel> {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return { dataUrl: c.toDataURL('image/jpeg', 0.72), w: c.width, h: c.height };
+}
+
+/**
+ * Fotos para o PDF: "local:<id>" vem do aparelho (funciona sem internet);
+ * as demais vêm do servidor. Foto que falhar vira aviso no PDF, sem travar.
+ */
 async function carregarImagens(paths: string[]): Promise<Record<string, ImagemRel>> {
-  const urls = await urlsAssinadas(paths);
   const out: Record<string, ImagemRel> = {};
-  await Promise.all(paths.map(async (p) => {
+  const locais = paths.filter((p) => p.startsWith('local:'));
+  const remotos = paths.filter((p) => !p.startsWith('local:'));
+  await Promise.all(locais.map(async (p) => {
     try {
-      const blob = await (await fetch(urls[p]!)).blob();
-      const bmp = await createImageBitmap(blob);
-      const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-      c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-      out[p] = { dataUrl: c.toDataURL('image/jpeg', 0.72), w: c.width, h: c.height };
-    } catch { /* indisponível: o PDF informa */ }
+      const f = await bancoLocal.fotos.get(p.slice(6));
+      if (f) out[p] = await reduzir(new Blob([f.bytes], { type: f.mime }));
+    } catch { /* indisponível */ }
   }));
+  if (remotos.length && navigator.onLine) {
+    const urls = await urlsAssinadas(remotos).catch(() => ({} as Record<string, string>));
+    await Promise.all(remotos.map(async (p) => {
+      try { if (urls[p]) out[p] = await reduzir(await (await fetch(urls[p]!)).blob()); } catch { /* indisponível */ }
+    }));
+  }
   return out;
 }
 
@@ -129,22 +153,56 @@ export async function gerarPdfRdo(rdoId: string, idioma: string) {
   return { modelo: m, doc: gerarPdf(m, imagens, textos(idioma)) };
 }
 
-export async function baixarPdfRdo(rdoId: string, idioma: string) {
-  const { modelo, doc } = await gerarPdfRdo(rdoId, idioma);
-  const nome = `RDO_${modelo.numero}.pdf`;
+/** Entrega o PDF pelo compartilhamento do aparelho; sem ele (ou cancelado), baixa o arquivo. */
+async function entregarPdf(doc: { output(t: 'blob'): Blob; save(n: string): unknown }, nome: string, titulo: string) {
   const arquivo = new File([doc.output('blob')], nome, { type: 'application/pdf' });
   if (navigator.canShare?.({ files: [arquivo] })) {
-    try { await navigator.share({ files: [arquivo], title: `RDO ${modelo.numero}` }); return; } catch { /* cancelado: baixa */ }
+    try { await navigator.share({ files: [arquivo], title: titulo }); return; } catch { /* cancelado: baixa */ }
   }
   doc.save(nome);
 }
 
-export async function compartilharResumoRdo(rdoId: string, idioma: string) {
-  const m = await carregarModelo(rdoId, idioma);
-  const texto = resumoWhatsApp(m, textos(idioma));
-  // Compartilhamento nativo do aparelho; sem ele, abre o WhatsApp com o texto pronto (envio é do usuário).
+/** Compartilhamento nativo do aparelho; sem ele, abre o WhatsApp com o texto pronto (o envio é do usuário). */
+async function entregarTexto(texto: string, titulo: string) {
   if (navigator.share) {
-    try { await navigator.share({ text: texto, title: `RDO ${m.numero}` }); return; } catch { /* cancelado */ return; }
+    try { await navigator.share({ text: texto, title: titulo }); return; } catch { /* cancelado */ return; }
   }
   window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+}
+
+export async function baixarPdfRdo(rdoId: string, idioma: string) {
+  const { modelo, doc } = await gerarPdfRdo(rdoId, idioma);
+  await entregarPdf(doc, `RDO_${modelo.numero}.pdf`, `RDO ${modelo.numero}`);
+}
+
+export async function compartilharResumoRdo(rdoId: string, idioma: string) {
+  const m = await carregarModelo(rdoId, idioma);
+  await entregarTexto(resumoWhatsApp(m, textos(idioma)), `RDO ${m.numero}`);
+}
+
+// ------------------------------------------------------------------ relatório individual (v1.2)
+/** Carrega o gerador de PDF com internet, para o relatório sair depois mesmo sem conexão. */
+export function precarregarPdf() { void import('./pdf').catch(() => undefined); }
+
+const nomeArquivo = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+
+export async function gerarPdfIndividual(e: EntradaIndividual) {
+  const tx = textos(e.idioma);
+  const m = montarModeloIndividual(e, tx);
+  const imagens = m.config?.secoes.fotos === false ? {} : await carregarImagens(m.areas.flatMap((a) => a.registros.flatMap((r) => r.fotos.map((f) => f.path))));
+  const { gerarPdf } = await import('./pdf');
+  return { modelo: m, doc: gerarPdf(m, imagens, tx) };
+}
+
+export async function baixarPdfIndividual(e: EntradaIndividual) {
+  const { modelo, doc } = await gerarPdfIndividual(e);
+  const quem = e.escopo === 'meus' ? e.usuario.nome : 'Area';
+  const nome = `RDO_${nomeArquivo(`${e.obra.codigo}_${e.data}_${modelo.individual!.area}_${quem}`)}.pdf`;
+  await entregarPdf(doc, nome, `${modelo.individual!.area} - ${modelo.data}`);
+}
+
+export async function compartilharIndividual(e: EntradaIndividual) {
+  const tx = textos(e.idioma);
+  const m = montarModeloIndividual(e, tx);
+  await entregarTexto(resumoIndividual(m, tx), `${m.individual!.area} - ${m.data}`);
 }

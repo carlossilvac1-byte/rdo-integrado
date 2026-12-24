@@ -6,7 +6,7 @@
  * - Conflito de revisão fica marcado para o usuário decidir.
  */
 import { useSyncExternalStore } from 'react';
-import { bancoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
+import { bancoLocal, type CondicoesLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
 import { extensao, sha256 } from './fotos';
 
 export type EstadoSync = 'online' | 'offline' | 'sincronizando' | 'sincronizado' | 'erro';
@@ -19,6 +19,7 @@ export interface ApiSync {
   salvarProducao(p: ProducaoLocal, opId: string): Promise<void>;
   excluirProducao(id: string): Promise<void>;
   salvarOcorrencia(o: OcorrenciaLocal, opId: string, anexos: AnexoEnviado[]): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown> }>;
+  salvarCondicoes(c: CondicoesLocal): Promise<void>;
 }
 
 /** Foto de ocorrência já no Storage, registrada junto com a ocorrência. */
@@ -55,13 +56,14 @@ export function useSync() {
 }
 
 export async function contarPendentes(): Promise<number> {
-  const [regs, fotos, prod, ocs] = await Promise.all([
+  const [regs, fotos, prod, ocs, cond] = await Promise.all([
     bancoLocal.registros.where('status').anyOf('pendente', 'erro', 'conflito').count(),
     bancoLocal.fotos.filter((f) => f.alvo !== 'ocorrencia').count(),
     bancoLocal.producao.where('status').anyOf('pendente', 'erro').count(),
     bancoLocal.ocorrencias.where('status').anyOf('pendente', 'erro', 'conflito').count(),
+    bancoLocal.condicoes.where('status').anyOf('pendente', 'erro').count(),
   ]);
-  return regs + fotos + prod + ocs;
+  return regs + fotos + prod + ocs + cond;
 }
 
 // ------------------------------------------------------------------ ciclo
@@ -190,6 +192,19 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
         houveErro = true;
       }
     }
+    // 6. Condições do dia (gravação por chave: reenviar não duplica)
+    for (const c of await bancoLocal.condicoes.where('status').equals('pendente').toArray()) {
+      try {
+        await api.salvarCondicoes(c);
+        const atual = await bancoLocal.condicoes.get(c.id);
+        if (atual && atual.atualizado_em === c.atualizado_em) await bancoLocal.condicoes.update(c.id, { status: 'sincronizado', erro: undefined });
+      } catch (e) {
+        if (ehErroDeRede(e)) throw e;
+        await bancoLocal.condicoes.update(c.id, { status: 'erro', erro: msg(e) });
+        houveErro = true;
+      }
+    }
+    if (!houveErro && (await bancoLocal.condicoes.where('status').equals('erro').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.registros.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.producao.where('status').equals('erro').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.ocorrencias.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;

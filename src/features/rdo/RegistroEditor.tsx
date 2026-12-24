@@ -13,7 +13,8 @@ import { podeNaArea } from '@/lib/permissions';
 import { supabase } from '@/lib/supabase';
 import { bancoLocal } from '@/offline/db';
 import { prepararArquivo } from '@/offline/fotos';
-import { useCadastros, useEstruturas, useLocais, useRdoDia, useRegistrosServidor } from './hooks';
+import { useCadastros, useEstruturas, useFluxos, useLocais, useRdoDia, useRegistrosServidor } from './hooks';
+import { fluxoVigente } from '@/lib/fluxos';
 import { RenderizadorFormulario, type ArquivoExibido } from './RenderizadorFormulario';
 import { sincronizarAgora } from './sincronizarAgora';
 import { areaEditavel } from './status';
@@ -29,6 +30,7 @@ export default function RegistroEditor() {
   const estruturas = useEstruturas(obra);
   const rdoQ = useRdoDia(obra, data);
   const ra = rdoQ.data?.areas.find((x) => x.area_id === area);
+  const fluxos = useFluxos();
   const servidor = useRegistrosServidor(ra?.id);
   const { registros: locais, fotos } = useLocais(obra, data);
   const local = locais.find((r) => r.id === id);
@@ -60,7 +62,7 @@ export default function RegistroEditor() {
     return <Carregando texto={t('app.carregando')} />;
   }
   const esquema = versao.data.esquema;
-  const editavel = areaEditavel(rdoQ.data?.rdo?.status, ra?.status) && podeNaArea(contexto, orgAtual, obra, area, 'registro.preencher');
+  const editavel = areaEditavel(rdoQ.data?.rdo?.status, ra?.status, fluxoVigente(fluxos.data ?? [], obra, area).modo) && podeNaArea(contexto, orgAtual, obra, area, 'registro.preencher');
   const arquivos: Record<string, ArquivoExibido[]> = {};
   for (const a of anexosServidor) (arquivos[a.campo_chave] ??= []).push({ id: a.id, mime: a.mime, url: urls.data?.[a.storage_path] });
   for (const f of minhasFotos) (arquivos[f.campo] ??= []).push({ id: f.id, mime: f.mime, bytes: f.bytes, pendente: true });

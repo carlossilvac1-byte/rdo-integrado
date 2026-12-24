@@ -157,11 +157,18 @@ describe('validação no servidor ao enviar', () => {
     expect(Number((await asAdmin(`select count(*) from anexos where registro_id=$1`, [regId]))[0].count)).toBe(1);
   });
 
-  it('com dados completos o envio passa e a área fica bloqueada para edição', async () => {
+  it('com dados completos o envio passa; novo lançamento antes da aprovação devolve a área para preenchimento', async () => {
     const ra = await areaDe(rdoId, C.eng);
     await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
     expect((await areaDe(rdoId, C.eng)).status).toBe('pendente_validacao');
-    await expect(salvar(C.tec.id, { id: regId, dados: dadosOk(), base: 2 })).rejects.toThrow(/não aceita alterações/);
+    // v1.2: outro fiscal da mesma área ainda pode lançar; a área volta e é enviada de novo
+    const r = await salvar(C.tec.id, { id: regId, dados: dadosOk(), base: 2 });
+    expect(r.situacao).toBe('ok');
+    expect((await areaDe(rdoId, C.eng)).status).toBe('em_preenchimento');
+    const [t] = await asAdmin(`select justificativa from transicoes where entidade_id=$1 order by em desc limit 1`, [ra.id]);
+    expect(t.justificativa).toMatch(/Novo lançamento após o envio/);
+    await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
+    expect((await areaDe(rdoId, C.eng)).status).toBe('pendente_validacao');
   });
 });
 
@@ -179,12 +186,14 @@ describe('aprovação e devolução', () => {
     await expect(asUser(C.coord.id, `select public.devolver_area($1, '')`, [ra.id])).rejects.toThrow(/motivo/);
     await asUser(C.coord.id, `select public.devolver_area($1, 'Informar horas trabalhadas')`, [ra.id]);
     expect((await areaDe(rdoId, C.eng)).status).toBe('devolvido');
-    const r = await salvar(C.tec.id, { id: regId, dados: { ...dadosOk(), horas_trabalhadas: 9 }, base: 2 });
-    expect(r.revisao).toBe(3);
+    const r = await salvar(C.tec.id, { id: regId, dados: { ...dadosOk(), horas_trabalhadas: 9 }, base: 3 });
+    expect(r.revisao).toBe(4);
     expect((await areaDe(rdoId, C.eng)).status).toBe('em_preenchimento');
     await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
     await asUser(C.coord.id, `select public.aprovar_area($1)`, [ra.id]);
     expect((await areaDe(rdoId, C.eng)).status).toBe('aprovado');
+    // Aprovada (fluxo com aprovação): não aceita mais lançamento
+    await expect(salvar(C.tec.id, { id: regId, dados: dadosOk(), base: 4 })).rejects.toThrow(/não aceita alterações/);
   });
 
   it('"sem ocorrência" só com área vazia e também passa por validação', async () => {
@@ -198,14 +207,19 @@ describe('aprovação e devolução', () => {
   it('histórico de transições registra autor e motivo', async () => {
     const ra = await areaDe(rdoId, C.eng);
     const t = await asUser(C.gestor.id, `select de, para, justificativa from transicoes where entidade_id=$1 order by id`, [ra.id]);
-    expect(t.map((x) => x.para)).toEqual(['em_preenchimento', 'pendente_validacao', 'devolvido', 'em_preenchimento', 'pendente_validacao', 'aprovado']);
+    expect(t.map((x) => x.para)).toEqual(['em_preenchimento', 'pendente_validacao', 'em_preenchimento', 'pendente_validacao', 'devolvido', 'em_preenchimento', 'pendente_validacao', 'aprovado']);
     expect(t.find((x) => x.para === 'devolvido')?.justificativa).toBe('Informar horas trabalhadas');
   });
 });
 
 describe('RDO Geral: consolidação, fechamento e versões', () => {
-  it('consolidação com áreas pendentes exige justificativa e lista as áreas', async () => {
-    await expect(asUser(C.gestor.id, `select public.consolidar_rdo($1)`, [rdoId])).rejects.toThrow(/meio_ambiente.*informe a justificativa/);
+  it('consolidação com áreas pendentes exige justificativa e lista só as áreas com atividade', async () => {
+    // Meio Ambiente começou a lançar e não enviou; Infraestrutura, Qualidade e Logística não tiveram atividade
+    const [{ id: ma }] = await asAdmin(`select id from areas where organizacao_id=$1 and chave='meio_ambiente'`, [C.org]);
+    const [{ id: vMa }] = await asAdmin(`select versao_publicada_id as id from formularios where area_id=$1 limit 1`, [ma]);
+    await salvar(C.sup.id, { area: ma, versao: vMa, dados: { descricao: 'Rascunho' } });
+    const erro = asUser(C.gestor.id, `select public.consolidar_rdo($1)`, [rdoId]);
+    await expect(erro).rejects.toThrow(/Áreas pendentes \(meio_ambiente\): informe a justificativa/);
   });
 
   it('técnico não consolida', async () => {

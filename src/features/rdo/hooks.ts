@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '@/features/auth/useAuth';
-import { obterAreas, obterEstruturas, obterFormularios, obterObras, obterRdo, obterRegistrosServidor } from '@/lib/dados';
+import { obterAreas, obterCondicoes, obterEstruturas, obterFormularios, obterObras, obterRdo, obterRegistrosServidor } from '@/lib/dados';
 import { bancoLocal } from '@/offline/db';
 import { obterFluxos } from '@/lib/fluxos';
 import { obterAtividades, obterProducaoArea, obterTorresLancadas } from '@/lib/producao';
@@ -55,4 +55,13 @@ export function useTorresLancadas(obra: string | undefined) {
 
 export function useProducaoLocal(obra: string | undefined, data: string | undefined) {
   return useLiveQuery(() => (obra && data ? bancoLocal.producao.where('[obra_id+data]').equals([obra, data]).toArray() : []), [obra, data], []);
+}
+
+// ------------------------------------------------------------------ v1.2
+export function useCondicoesServidor(obra: string | undefined, data: string | undefined) {
+  return useQuery({ queryKey: ['condicoes', obra, data], queryFn: () => obterCondicoes(obra!, data!), enabled: Boolean(obra && data) });
+}
+
+export function useCondicoesLocais(obra: string | undefined, data: string | undefined) {
+  return useLiveQuery(() => (obra && data ? bancoLocal.condicoes.where('[obra_id+data+area_id]').between([obra, data, ''], [obra, data, '\uffff']).toArray() : []), [obra, data], []);
 }

@@ -7,15 +7,32 @@ Dois níveis:
 
 | Papel padrão | Nível | Permissões |
 | --- | --- | --- |
-| Administrador da organização | organização | todas as `admin.*` |
-| Gestor de obra | obra | ver, dashboard, revisar, aprovar, devolver, abrir, consolidar, fechar e reabrir RDO, relatórios |
+| Administrador da organização | organização | todas as `admin.*` (+ `rdo.ver_geral` quando tiver vínculo de obra) |
+| Gestor de obra | obra | ver, dashboard, revisar, aprovar, devolver, abrir, consolidar, fechar e reabrir RDO, relatórios, **ver RDO Geral** |
 | Coordenador de área | obra + área | ver, dashboard, preencher, revisar, aprovar, devolver, relatórios |
 | Técnico de campo | obra + área | ver, preencher, abrir RDO |
-| Leitor | obra | ver, dashboard, registros, relatórios |
+| Leitor | obra | ver, dashboard, registros, relatórios, **ver RDO Geral** |
 
 Os papéis padrão podem ter as permissões ajustadas pelo administrador; não podem ser apagados nem ter a chave alterada.
 Papéis novos podem ser criados por organização. O catálogo completo está na tabela `permissoes`.
 
+
+## Relatório individual e RDO Geral (v1.2)
+
+- Cada fiscal gera, na tela da área, o **Relatório do dia** (PDF + texto para WhatsApp) com o que ele lançou:
+  condições do dia, registros, fotos, produção e ocorrências. Sai do aparelho, sem internet e sem depender das outras áreas.
+- `rdo.ver_geral` (**Ver RDO Geral**) libera o RDO Geral (PDF/WhatsApp de todas as áreas), as versões consolidadas
+  e os lançamentos de todos os fiscais. Nasce no Administrador, no Gestor de obra e no Leitor.
+- Sem essa permissão, o fiscal lê só os próprios lançamentos (regra no banco, `privado.ver_lancamento`).
+  Quem revisa, aprova ou devolve a área vê os lançamentos de todos os fiscais **daquela área** e pode escolher
+  "Área inteira" no relatório.
+- Para autorizar alguém a ver o detalhamento, o administrador dá a essa pessoa o papel Gestor de obra ou Leitor
+  no vínculo da obra (Administração > Usuários).
+- Vários fiscais na mesma área: área enviada e ainda não aprovada continua aceitando lançamentos; o novo lançamento
+  devolve a área para "em preenchimento" (fica no histórico) e ela é enviada de novo. Aprovada só reabre por devolução
+  (no fluxo automático, aceita e pede novo envio).
+- Consolidação: área sem nenhuma atividade no dia não é pendência e não pede justificativa. Sem nenhuma área aprovada,
+  a justificativa continua obrigatória.
 
 ## Ocorrências e Pendências (v1.0)
 

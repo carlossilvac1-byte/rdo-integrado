@@ -20,7 +20,8 @@
     "salvo": "Alterações salvas.",
     "semConexaoCache": "Sem conexão e sem cópia no aparelho. Conecte-se para carregar.",
     "todas": "Todas",
-    "todos": "Todos"
+    "todos": "Todos",
+    "editar": "Editar"
   },
   "conexao": {
     "online": "Online",
@@ -276,7 +277,7 @@
     },
     "semOcorrencia": "Sem ocorrência",
     "semOcorrenciaDeclarada": "Sem ocorrência declarada pelo responsável",
-    "naoIniciadaAviso": "Nenhum registro ainda. Área sem registro não conta como \"sem ocorrência\": inclua registros ou declare.",
+    "naoIniciadaAviso": "Nenhum lançamento nesta área hoje. Área sem atividade não trava o RDO; se quiser registrar formalmente, declare \"sem ocorrência\".",
     "registros": "Registros do dia",
     "novoRegistro": "Novo registro",
     "semRegistros": "Nenhum registro nesta área hoje.",
@@ -310,7 +311,8 @@
     },
     "revisar": "Revisar",
     "revisada": "Área revisada. Aguardando aprovação.",
-    "revisarAviso": "Confirma que conferiu os registros desta área? Outra pessoa fará a aprovação."
+    "revisarAviso": "Confirma que conferiu os registros desta área? Outra pessoa fará a aprovação.",
+    "aceitaNovoLancamento": "Esta área já foi enviada, mas ainda aceita lançamentos de outros fiscais. Um novo lançamento devolve a área para \"em preenchimento\" e ela precisa ser enviada de novo."
   },
   "dash": {
     "obrasAtivas": "Obras ativas",
@@ -376,7 +378,7 @@
     "precisaInternet": "Consolidação, fechamento e relatórios exigem internet.",
     "versoes": "Versões",
     "pendentesAviso": "Áreas ainda não aprovadas: {{areas}}. Elas continuarão visíveis como pendentes.",
-    "consolidarOk": "Todas as áreas estão aprovadas. Será gerada uma versão consolidada do dia.",
+    "consolidarOk": "Todas as áreas com atividade estão aprovadas ({{semAtividade}} sem atividade no dia, sem necessidade de justificativa). Será gerada uma versão consolidada do dia.",
     "fecharAviso": "Depois de fechado, qualquer alteração exige reabertura justificada e gera nova versão.",
     "motivoReabertura": "Motivo da reabertura",
     "feito": {
@@ -385,7 +387,11 @@
       "reabrir": "RDO reaberto. A versão anterior foi preservada."
     },
     "justificativaObrigatoria": "Informe a justificativa para consolidar com áreas pendentes.",
-    "motivoObrigatorio": "Informe o motivo da reabertura."
+    "motivoObrigatorio": "Informe o motivo da reabertura.",
+    "progresso": "{{n}} de {{total}} áreas com atividade aprovadas",
+    "nenhumaAtividade": "Nenhuma área com atividade ainda",
+    "minhasAreas": "Minhas áreas",
+    "nenhumaAprovada": "Nenhuma área com atividade foi aprovada. Para consolidar assim (ex.: obra parada), informe a justificativa."
   },
   "registro": {
     "versaoFormulario": "Versão {{n}} do formulário",
@@ -426,7 +432,10 @@
     "registrosN_other": "{{count}} registros",
     "destaques": "Destaques",
     "pendencias": "Pendências",
-    "geradoPor": "Gerado pelo RDO Integrado em"
+    "geradoPor": "Gerado pelo RDO Integrado em",
+    "semAtividade": "Sem atividade no dia",
+    "fotosN_one": "{{count}} foto",
+    "fotosN_other": "{{count}} fotos"
   },
   "sync": {
     "titulo": "Sincronização",
@@ -732,5 +741,49 @@
       "pe_referencia": "Pé de referência",
       "coordenadas": "Latitude, longitude"
     }
+  },
+  "cond": {
+    "titulo": "Condições do dia",
+    "informar": "Informar",
+    "vazio": "Informe o clima, se o trabalho foi praticável e o efetivo da sua frente.",
+    "manha": "Clima manhã",
+    "tarde": "Clima tarde",
+    "condicao": "Condição de trabalho",
+    "efetivo": "Efetivo",
+    "efetivoFrente": "Efetivo na frente (pessoas)",
+    "erroEfetivo": "Efetivo deve ser um número inteiro entre 0 e 5000.",
+    "clima": {
+      "bom": "Bom",
+      "nublado": "Nublado",
+      "chuva": "Chuva",
+      "chuva_forte": "Chuva forte"
+    },
+    "condicaoOp": {
+      "praticavel": "Praticável",
+      "parcial": "Praticável em parte",
+      "impraticavel": "Impraticável"
+    }
+  },
+  "ind": {
+    "cartao": "Relatório do dia",
+    "explica": "PDF e texto para WhatsApp com o que você lançou hoje nesta área. Funciona sem internet e não depende das outras áreas.",
+    "escopo": "Conteúdo do relatório",
+    "escopoOp": {
+      "meus": "Meus lançamentos",
+      "area": "Área inteira"
+    },
+    "pdf": "Gerar PDF",
+    "whatsapp": "Enviar por WhatsApp",
+    "naFila_one": "{{count}} item ainda não enviado ao servidor: já entra no relatório.",
+    "naFila_other": "{{count}} itens ainda não enviados ao servidor: já entram no relatório.",
+    "offline": "Sem internet: o relatório sai com o que está no aparelho; fotos já enviadas por outros aparelhos ficam como indisponíveis.",
+    "tituloMeu": "Relatório individual do fiscal",
+    "tituloArea": "Relatório da área",
+    "fiscal": "Fiscal",
+    "area": "Área",
+    "todosFiscais": "Todos os fiscais da área",
+    "rdoNaoAberto": "Ainda não aberto no servidor",
+    "vazio": "Nenhum lançamento no dia.",
+    "dicaPainel": "Seu relatório do dia (PDF e WhatsApp) fica dentro de cada área, no cartão \"Relatório do dia\". O RDO Geral é visto pelo administrador e pelos perfis autorizados."
   }
 }

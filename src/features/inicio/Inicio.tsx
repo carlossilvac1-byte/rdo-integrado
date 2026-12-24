@@ -12,6 +12,7 @@ import { useSync } from '@/offline/sync';
 import { useOcorrencias } from '@/features/ocorrencias/hooks';
 import { emAberto, vencida } from '@/lib/ocorrencias';
 import { podeEmAlgumaObra } from '@/lib/permissions';
+import { progressoAreas } from '@/features/relatorios/modelo';
 
 function Indicador({ icone: I, rotulo, valor, cor = 'text-marinho' }: { icone: typeof ClipboardList; rotulo: string; valor: number | string; cor?: string }) {
   return (
@@ -26,7 +27,7 @@ function Indicador({ icone: I, rotulo, valor, cor = 'text-marinho' }: { icone: t
 export default function Inicio() {
   const { t } = useTranslation();
   const { contexto, orgAtual } = useAuth();
-  const { obras, areas } = useCadastros();
+  const { obras } = useCadastros();
   const sync = useSync();
   const hoje = hojeIso();
   const [desde] = useState(() => diasAtras(30));
@@ -35,7 +36,6 @@ export default function Inicio() {
   const ras = useQuery({ queryKey: ['rdo_areas', ids], queryFn: () => listarAreasDosRdos(ids), enabled: ids.length > 0 });
 
   const ativas = (obras.data ?? []).filter((o) => o.status === 'ativa');
-  const nAreas = (areas.data ?? []).filter((a) => a.ativa).length;
   const doDia = (rdos.data ?? []).filter((r) => r.data === hoje);
   const pendValid = (ras.data ?? []).filter((a) => a.status === 'pendente_validacao').length;
   const devolvidas = (ras.data ?? []).filter((a) => a.status === 'devolvido').length;
@@ -69,18 +69,18 @@ export default function Inicio() {
             {ativas.map((o) => {
               const r = doDia.find((x) => x.obra_id === o.id);
               const as = (ras.data ?? []).filter((a) => a.rdo_id === r?.id);
-              const aprov = as.filter((a) => a.status === 'aprovado').length;
+              const pr = progressoAreas(as);
               return (
                 <li key={o.id}>
                   <Link to={`/rdo/${o.id}/${hoje}`} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <div className="font-semibold text-marinho">{r ? numeroRdo(o.codigo, r.numero) : o.codigo}</div>
                       <div className="truncate text-sm text-slate-600">{o.nome}</div>
-                      {r && <div className="mt-1 h-1.5 w-40 overflow-hidden rounded bg-slate-100"><div className="h-full bg-verde" style={{ width: `${nAreas ? (aprov / nAreas) * 100 : 0}%` }} /></div>}
+                      {r && <div className="mt-1 h-1.5 w-40 overflow-hidden rounded bg-slate-100"><div className="h-full bg-verde" style={{ width: `${pr.comAtividade ? (pr.aprovadas / pr.comAtividade) * 100 : 0}%` }} /></div>}
                     </div>
                     <div className="text-right">
                       <Selo cor={r ? corStatusRdo[r.status] : 'cinza'}>{r ? t(`rdo.status.${r.status}`) : t('rdo.naoAberto')}</Selo>
-                      {r && <div className="mt-1 text-xs text-slate-500">{t('rdo.areasAprovadas', { n: aprov, total: nAreas })}</div>}
+                      {r && <div className="mt-1 text-xs text-slate-500">{pr.comAtividade ? t('rdo.progresso', { n: pr.aprovadas, total: pr.comAtividade }) : t('rdo.nenhumaAtividade')}</div>}
                     </div>
                   </Link>
                 </li>

@@ -1,5 +1,23 @@
 # Histórico de versões
 
+## 1.2.0 — Relatório individual do fiscal (24/12/2026)
+- **Relatório do dia por fiscal**: na tela de cada área, PDF e texto para WhatsApp com o que o fiscal lançou
+  (condições do dia, registros com fotos, produção e ocorrências). Montado no aparelho: funciona sem internet,
+  inclui o que ainda está na fila e não depende das outras áreas. Quem trata a área escolhe "Meus lançamentos"
+  ou "Área inteira". O PDF traz área, fiscal, RDO e assinatura do fiscal (mais as do modelo, ex.: Contratada).
+- **Condições do dia** por fiscal: clima manhã e tarde, condição de trabalho (praticável, em parte, impraticável),
+  efetivo na frente e observação. Grava no aparelho e sobe pela fila; entra no RDO Geral e na versão consolidada.
+- **RDO Geral restrito**: nova permissão "Ver RDO Geral" (administrador, gestor de obra e leitor). O fiscal vê só
+  as próprias áreas e os próprios lançamentos (regra no banco); o PDF/WhatsApp geral some para ele.
+- **Não trava mais por área sem atividade**: progresso conta só as áreas com atividade ("1 de 1 áreas com atividade
+  aprovadas"); consolidar não pede justificativa por área sem lançamento no dia.
+- **Vários fiscais na mesma área**: área enviada (não aprovada) continua aceitando lançamentos e volta para
+  "em preenchimento" com registro no histórico.
+- Banco: migration 1600 (`rdo.ver_geral`, `condicoes_dia`, `salvar_condicoes`, `torres_lancadas`, novas regras de
+  leitura, consolidação e área editável); script `atualizar-v1.2.sql`.
+- Modelos de referência pesquisados: anexos de RDO de contratos públicos (clima manhã/tarde, mão de obra,
+  equipamentos, fotos, assinaturas) e apps de diário de obra (registro no celular, offline, PDF e WhatsApp na hora).
+
 ## 1.1.0 — Importação da Lista de Construção (24/12/2026)
 - Torres: importar a planilha .xlsx da Lista de Construção. O app acha a aba e o cabeçalho (mesmo em várias linhas
   mescladas), reconhece as colunas pelo nome (número, operação, progressiva, UTM X/Y, cota, deflexão, vão a vante,

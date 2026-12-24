@@ -30,7 +30,7 @@ export function contexto(perfil: Perfil) {
   if (perfil === 'sem-acesso') {
     return { usuario, organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR'], status: 'aguardando', permissoes: [] }], vinculos: [] };
   }
-  const gestor = ['dashboard.ver', 'obra.ver', 'rdo.abrir', 'rdo.consolidar', 'rdo.fechar', 'rdo.reabrir', 'registro.aprovar', 'registro.devolver', 'registro.revisar', 'registro.ver', 'relatorio.gerar'];
+  const gestor = ['dashboard.ver', 'obra.ver', 'rdo.abrir', 'rdo.consolidar', 'rdo.fechar', 'rdo.reabrir', 'registro.aprovar', 'registro.devolver', 'registro.revisar', 'registro.ver', 'relatorio.gerar', 'rdo.ver_geral'];
   return {
     usuario,
     organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR', 'es', 'en'], status: 'ativo',
@@ -83,6 +83,7 @@ function estadoInicial(): Estado {
         { id: PERFIL_TEC, organizacao_id: ORG, ativo: true, chave: 'tecnico_campo', nome_i18n: nome('Técnico de campo'), sistema: true },
       ],
       solicitacoes_acesso: [{ id: SOL, organizacao_id: ORG, status: 'aguardando', mensagem: 'Sou técnico da TN13', motivo_decisao: null, criado_em: '2026-12-21T12:00:00Z', usuario: { nome: 'Joana Campo', email: 'joana@teste.local' } }],
+      condicoes_dia: [],
       membros_organizacao: [], convites: [], rdos: [], rdo_areas: [], registros: [], anexos: [], transicoes: [], rdo_versoes: [],
       organizacoes: [{ id: ORG, nome: 'EDP Teste', nome_exibicao: 'EDP Teste' }],
     },
@@ -202,6 +203,18 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
           const res = { situacao: 'ok', id: corpo.p_id, rdo_id: rdo, rdo_area_id: ra.id };
           est.ops.set(corpo.p_client_op, res);
           return json(route, res);
+        }
+        case 'torres_lancadas': return json(route, T.producao!.filter((p) => p.obra_id === corpo.p_obra && !p.excluido_em && p.estrutura_id)
+          .map((p) => ({ atividade_id: p.atividade_id, estrutura_id: p.estrutura_id })));
+        case 'salvar_condicoes': {
+          const r = T.rdos!.find((x) => x.obra_id === corpo.p_obra && x.data === corpo.p_data);
+          if (r && r.status !== 'em_preenchimento') return json(route, { code: '22023', message: 'O RDO deste dia já foi consolidado: peça a reabertura para alterar' }, 400);
+          const atual = T.condicoes_dia!.find((c) => c.obra_id === corpo.p_obra && c.data === corpo.p_data && c.area_id === corpo.p_area && c.autor_id === USUARIO);
+          const d = corpo.p_dados;
+          const campos = { clima_manha: d.clima_manha || null, clima_tarde: d.clima_tarde || null, condicao: d.condicao || null, efetivo: d.efetivo ?? null, observacao: d.observacao || null };
+          if (atual) Object.assign(atual, campos);
+          else T.condicoes_dia!.push({ id: corpo.p_id, obra_id: corpo.p_obra, data: corpo.p_data, area_id: corpo.p_area, autor_id: USUARIO, excluido_em: null, criado_em: new Date().toISOString(), ...campos });
+          return json(route, { situacao: 'ok', id: atual?.id ?? corpo.p_id });
         }
         case 'excluir_producao': { const p = T.producao!.find((x) => x.id === corpo.p_id); if (p) p.excluido_em = new Date().toISOString(); return route.fulfill({ status: 204 }); }
         case 'indicadores_producao': {

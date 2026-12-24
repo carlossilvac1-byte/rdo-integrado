@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Eye, Plus, Send, Siren, Undo2, FileX } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Eye, FileDown, MessageCircle, Plus, Send, Siren, Undo2, FileX } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AreaTexto, Aviso, Botao, Cartao, Carregando, Modal, Selo } from '@/components/ui';
@@ -10,16 +10,23 @@ import { textoI18n } from '@/i18n';
 import { dataBr } from '@/lib/dados';
 import { mensagemDeErro } from '@/lib/erros';
 import { campos, ehAnexo, validar, type Esquema } from '@/lib/esquema';
-import { podeNaArea } from '@/lib/permissions';
+import { podeNaArea, podeVerArea } from '@/lib/permissions';
 import { supabase } from '@/lib/supabase';
 import { obterVersao } from '@/lib/dados';
-import { useAtividades, useCadastros, useEstruturas, useFluxos, useLocais, useProducaoLocal, useProducaoServidor, useRdoDia, useRegistrosServidor, useTorresLancadas } from './hooks';
+import { useAtividades, useCadastros, useCondicoesLocais, useCondicoesServidor, useEstruturas, useFluxos, useLocais, useProducaoLocal, useProducaoServidor, useRdoDia, useRegistrosServidor, useTorresLancadas } from './hooks';
+import { CondicoesDia } from './CondicoesDia';
+import { useOcorrencias, usePessoasDaObra } from '@/features/ocorrencias/hooks';
+import { baixarPdfIndividual, compartilharIndividual, precarregarPdf } from '@/features/relatorios/compartilhar';
+import { modeloVigente, obterModelos } from '@/features/relatorios/config';
+import type { EntradaIndividual } from '@/features/relatorios/individual';
+import type { CondicoesDados } from '@/offline/db';
+import { numeroRdo } from '@/lib/dados';
 import { ProducaoArea } from './ProducaoArea';
 import { envioAtrasado, fluxoVigente } from '@/lib/fluxos';
 import { hojeIso } from '@/lib/dados';
 import { mesclarProducao } from '@/lib/producao';
 import { valorTexto } from '@/lib/valores';
-import { areaEditavel, corStatusArea } from './status';
+import { areaEditavel, corStatusArea, voltaAoLancar } from './status';
 
 type Modo = 'enviar' | 'sem_ocorrencia' | 'revisar' | 'aprovar' | 'devolver' | 'novo' | null;
 
@@ -46,6 +53,13 @@ export default function AreaDia() {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [escopo, setEscopo] = useState<'meus' | 'area'>('meus');
+  const [gerando, setGerando] = useState<'' | 'pdf' | 'whatsapp'>('');
+  const condServidor = useCondicoesServidor(obra, data);
+  const condLocais = useCondicoesLocais(obra, data);
+  const oc = useOcorrencias();
+  const pessoas = usePessoasDaObra(obra);
+  useEffect(() => { precarregarPdf(); }, []);
 
   const a = areas.data?.find((x) => x.id === area);
   if (!a || rdoQ.isLoading) return <Carregando texto={t('app.carregando')} />;
@@ -54,7 +68,7 @@ export default function AreaDia() {
   const status = ra?.status ?? 'nao_iniciado';
   const forms = (formularios.data ?? []).filter((f) => f.area_id === area && f.ativo && f.versao);
   const pode = (p: string) => podeNaArea(contexto, orgAtual, obra, area, p);
-  const editavel = areaEditavel(rdo?.status, ra?.status) && pode('registro.preencher');
+
   const locais = locaisDia.filter((r) => r.area_id === area);
   const idsLocais = new Set(locais.map((r) => r.id));
   const lista = [
@@ -71,6 +85,7 @@ export default function AreaDia() {
   const temFila = locais.some((r) => r.status !== 'sincronizado') || fotos.some((f) => idsLocais.has(f.registro_id))
     || prodLocal.some((p) => p.area_id === area && p.status !== 'sincronizado');
   const fluxo = fluxoVigente(fluxos.data ?? [], obra, area);
+  const editavel = areaEditavel(rdo?.status, ra?.status, fluxo.modo) && pode('registro.preencher');
   const atrasada = envioAtrasado(fluxo.prazo_envio, ra?.status, data, hojeIso(), new Date());
   const emValidacao = rdo?.status === 'em_preenchimento';
   const podeRevisar = emValidacao && fluxo.modo === 'dupla' && status === 'pendente_validacao' && pode('registro.revisar');
@@ -78,6 +93,68 @@ export default function AreaDia() {
   const podeDevolver = emValidacao && (status === 'pendente_validacao' || status === 'revisado' || status === 'aprovado')
     && (pode('registro.devolver') || (status === 'pendente_validacao' && pode('registro.revisar')));
   const obraCodigo = obras.data?.find((o) => o.id === obra)?.codigo ?? '';
+  const eu = contexto.usuario?.id ?? '';
+  const verArea = podeVerArea(contexto, orgAtual, obra, area);
+  const condLocal = condLocais.find((c) => c.area_id === area);
+  const condMinhaServidor = (condServidor.data ?? []).find((c) => c.area_id === area && c.autor_id === eu);
+  const condMinha: CondicoesDados | null = condLocal?.dados ?? (condMinhaServidor ? {
+    clima_manha: (condMinhaServidor.clima_manha ?? '') as CondicoesDados['clima_manha'], clima_tarde: (condMinhaServidor.clima_tarde ?? '') as CondicoesDados['clima_tarde'],
+    condicao: (condMinhaServidor.condicao ?? '') as CondicoesDados['condicao'], efetivo: condMinhaServidor.efetivo, observacao: condMinhaServidor.observacao ?? '' } : null);
+  const podeCondicoes = pode('registro.preencher') && (!rdo || rdo.status === 'em_preenchimento');
+  const ocsArea = oc.lista.filter((o) => o.obra_id === obra && o.area_id === area);
+  const naFila = locais.filter((r) => r.status !== 'sincronizado').length + fotos.filter((f) => idsLocais.has(f.registro_id)).length
+    + prodLocal.filter((p) => p.area_id === area && p.status !== 'sincronizado').length
+    + (condLocal && condLocal.status !== 'sincronizado' ? 1 : 0)
+    + ocsArea.filter((o) => o.local && o.local.status !== 'sincronizado').length;
+
+  /** Junta o que está no aparelho e o que já veio do servidor: o relatório sai mesmo sem internet. */
+  async function entradaRelatorio(): Promise<EntradaIndividual> {
+    const o = obras.data?.find((x) => x.id === obra);
+    const org = contexto.organizacoes.find((x) => x.id === orgAtual);
+    const versoes: EntradaIndividual['versoes'] = {};
+    for (const r of lista) {
+      if (versoes[r.versao]) continue;
+      const f = (formularios.data ?? []).find((x) => x.versao?.id === r.versao);
+      const v = f?.versao ?? await obterVersao(r.versao).catch(() => undefined);
+      const form = f ?? (formularios.data ?? []).find((x) => x.area_id === area);
+      if (v) versoes[r.versao] = { numero: v.numero, esquema: v.esquema, formulario: form?.nome_i18n };
+    }
+    const servidorCond = (condServidor.data ?? []).filter((c) => c.area_id === area && !(condLocal && c.autor_id === eu));
+    const modelos = orgAtual ? await obterModelos(orgAtual).catch(() => []) : [];
+    return {
+      idioma: lng, organizacao: org?.nome ?? '', obra: { codigo: o?.codigo ?? '', nome: o?.nome ?? '' },
+      numero: rdo ? numeroRdo(o?.codigo ?? '', rdo.numero) : null, data, dataTexto: dataBr(data, lng),
+      area: { chave: a!.chave, nome: a!.nome_i18n }, status, semOcorrencia: Boolean(ra?.sem_ocorrencia), observacao: ra?.observacao ?? null,
+      usuario: { id: eu, nome: contexto.usuario?.nome || contexto.usuario?.email || '' }, escopo: verArea ? escopo : 'meus',
+      registros: lista.map((r) => ({ id: r.id, versao: r.versao, dados: r.dados,
+        autorId: r.local ? null : (servidor.data?.registros ?? []).find((x) => x.id === r.id)?.autor_id ?? null })),
+      versoes,
+      fotos: [
+        ...fotos.filter((f) => f.alvo !== 'ocorrencia' && lista.some((r) => r.id === f.registro_id) && f.mime.startsWith('image/'))
+          .map((f) => ({ registroId: f.registro_id, chave: `local:${f.id}`, campo: f.campo, mime: f.mime })),
+        ...(servidor.data?.anexos ?? []).filter((x) => x.mime.startsWith('image/'))
+          .map((x) => ({ registroId: x.registro_id, chave: x.storage_path, campo: x.campo_chave, mime: x.mime })),
+      ],
+      producao: prodLinhas, atividades: atividades.data ?? [], estruturas: estruturas.data ?? [],
+      ocorrencias: ocsArea,
+      condicoes: [
+        ...(condLocal ? [{ ...condLocal.dados, autorId: eu }] : []),
+        ...servidorCond.map((c) => ({ clima_manha: (c.clima_manha ?? '') as CondicoesDados['clima_manha'], clima_tarde: (c.clima_tarde ?? '') as CondicoesDados['clima_tarde'],
+          condicao: (c.condicao ?? '') as CondicoesDados['condicao'], efetivo: c.efetivo, observacao: c.observacao ?? '', autorId: c.autor_id })),
+      ],
+      pessoas: pessoas.data ?? [], naFila, config: modeloVigente(modelos, obra)?.config ?? null,
+      emitidoEm: new Date().toLocaleString(lng, { dateStyle: 'short', timeStyle: 'short' }),
+    };
+  }
+
+  async function relatorio(tipo: 'pdf' | 'whatsapp') {
+    setErro(''); setGerando(tipo);
+    try {
+      const e = await entradaRelatorio();
+      if (tipo === 'pdf') await baixarPdfIndividual(e); else await compartilharIndividual(e);
+    } catch (e) { setErro(mensagemDeErro(e)); }
+    setGerando('');
+  }
 
   async function recarregar() {
     await qc.invalidateQueries({ queryKey: ['rdo', obra, data] });
@@ -137,9 +214,15 @@ export default function AreaDia() {
       {ra?.motivo_devolucao && status === 'devolvido' && <Aviso tipo="erro">{t('area.devolvidaPor')}: {ra.motivo_devolucao}</Aviso>}
       {ra?.sem_ocorrencia && <Aviso>{t('area.semOcorrenciaDeclarada')}{ra.observacao ? `: ${ra.observacao}` : ''}</Aviso>}
       {status === 'nao_iniciado' && !ra?.sem_ocorrencia && <Aviso>{t('area.naoIniciadaAviso')}</Aviso>}
+      {editavel && voltaAoLancar(ra?.status) && <Aviso>{t('area.aceitaNovoLancamento')}</Aviso>}
       {aviso && <Aviso tipo="sucesso">{aviso}</Aviso>}
       {erro && !modo && <Aviso tipo="erro">{erro}</Aviso>}
       {atrasada && <Aviso tipo="erro">{t('fluxo.envioAtrasado', { hora: fluxo.prazo_envio!.slice(0, 5) })}</Aviso>}
+
+      {orgAtual && (
+        <CondicoesDia key={`${condLocal?.atualizado_em ?? 0}`} org={orgAtual} obra={obra} data={data} area={area}
+          atual={condMinha} local={condLocal} editavel={podeCondicoes} />
+      )}
 
       <Cartao titulo={t('area.registros')} acao={editavel && forms.length > 0 && (
         <Botao icone={<Plus className="h-4 w-4" />} onClick={() => (forms.length === 1 ? novo(forms[0]!.id) : setModo('novo'))}>{t('area.novoRegistro')}</Botao>
@@ -182,9 +265,9 @@ export default function AreaDia() {
       <Cartao titulo={t('area.fluxo')} acao={<span className="text-xs text-slate-500" data-testid="modo-fluxo">
         {t(`fluxo.modo.${fluxo.modo}`)}{fluxo.prazo_envio ? ` · ${t('fluxo.ate', { hora: fluxo.prazo_envio.slice(0, 5) })}` : ''}</span>}>
         <div className="flex flex-wrap gap-2">
-          {editavel && temConteudo && ra && (
+          {editavel && temConteudo && ra && !voltaAoLancar(status) && (
             <Botao icone={<Send className="h-4 w-4" />} disabled={!online || temFila} onClick={() => void enviar()} carregando={ocupado && !modo}>{t('area.enviar')}</Botao>)}
-          {editavel && !temConteudo && (
+          {editavel && !temConteudo && !voltaAoLancar(status) && (
             <Botao variante="secundario" icone={<FileX className="h-4 w-4" />} disabled={!online} onClick={() => setModo('sem_ocorrencia')}>{t('area.declararSemOcorrencia')}</Botao>)}
           {podeRevisar && (
             <Botao icone={<Eye className="h-4 w-4" />} disabled={!online} onClick={() => setModo('revisar')}>{t('area.revisar')}</Botao>)}
@@ -199,6 +282,26 @@ export default function AreaDia() {
         {temFila && editavel && <p className="mt-2 text-xs text-amber-700">{t('area.aguardeFila')}</p>}
         {!online && <p className="mt-2 text-xs text-slate-500">{t('area.offlineFluxo')}</p>}
         {!editavel && !pode('registro.aprovar') && status !== 'nao_iniciado' && <p className="mt-2 text-xs text-slate-500">{t('area.somenteLeitura')}</p>}
+      </Cartao>
+
+      <Cartao titulo={t('ind.cartao')}>
+        <p className="mb-3 text-sm text-slate-600">{t('ind.explica')}</p>
+        {verArea && (
+          <div className="mb-3 inline-flex rounded-lg bg-fundo p-1 text-sm" role="group" aria-label={t('ind.escopo')}>
+            {(['meus', 'area'] as const).map((x) => (
+              <button key={x} type="button" aria-pressed={escopo === x} onClick={() => setEscopo(x)}
+                className={`rounded-md px-3 py-1.5 font-medium ${escopo === x ? 'bg-white text-marinho shadow-sm' : 'text-slate-600'}`}>
+                {t(`ind.escopoOp.${x}`)}</button>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Botao icone={<FileDown className="h-4 w-4" />} carregando={gerando === 'pdf'} disabled={Boolean(gerando)} onClick={() => void relatorio('pdf')}>{t('ind.pdf')}</Botao>
+          <Botao variante="secundario" icone={<MessageCircle className="h-4 w-4" />} carregando={gerando === 'whatsapp'} disabled={Boolean(gerando)}
+            onClick={() => void relatorio('whatsapp')}>{t('ind.whatsapp')}</Botao>
+        </div>
+        {naFila > 0 && <p className="mt-2 text-xs text-amber-700">{t('ind.naFila', { count: naFila })}</p>}
+        {!online && <p className="mt-2 text-xs text-slate-500">{t('ind.offline')}</p>}
       </Cartao>
 
       <Modal aberto={modo !== null} aoFechar={() => setModo(null)}

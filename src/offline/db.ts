@@ -93,6 +93,26 @@ export interface OcorrenciaLocal {
   atualizado_em: number;
 }
 
+/** Condições do dia do fiscal (clima, praticabilidade, efetivo). Uma por obra + data + área. */
+export interface CondicoesDados {
+  clima_manha: '' | 'bom' | 'nublado' | 'chuva' | 'chuva_forte';
+  clima_tarde: '' | 'bom' | 'nublado' | 'chuva' | 'chuva_forte';
+  condicao: '' | 'praticavel' | 'parcial' | 'impraticavel';
+  efetivo: number | null;
+  observacao: string;
+}
+export interface CondicoesLocal {
+  id: string;
+  org: string;
+  obra_id: string;
+  data: string;
+  area_id: string;
+  dados: CondicoesDados;
+  status: StatusLocal;
+  erro?: string;
+  atualizado_em: number;
+}
+
 export interface CacheItem { chave: string; valor: unknown; em: number }
 
 class BancoLocal extends Dexie {
@@ -101,6 +121,7 @@ class BancoLocal extends Dexie {
   cache!: Table<CacheItem, string>;
   producao!: Table<ProducaoLocal, string>;
   ocorrencias!: Table<OcorrenciaLocal, string>;
+  condicoes!: Table<CondicoesLocal, string>;
 
   constructor() {
     super('rdo-integrado');
@@ -114,6 +135,10 @@ class BancoLocal extends Dexie {
     this.version(2).stores({
       producao: 'id, status, [obra_id+data], org',
       ocorrencias: 'id, status, obra_id, org',
+    });
+    // v1.2: condições do dia por fiscal
+    this.version(3).stores({
+      condicoes: 'id, status, [obra_id+data+area_id], org',
     });
   }
 }

@@ -151,14 +151,21 @@ describe('produção diária', () => {
     expect(await asUser(C.tecSso.id, `select id from producao where obra_id=$1`, [C.obra])).toHaveLength(0);
   });
 
-  it('excluir libera a torre; área enviada não aceita lançamento', async () => {
+  it('excluir libera a torre; área aprovada não aceita lançamento (enviada ainda aceita e volta)', async () => {
     await asUser(C.tec.id, `select public.excluir_producao($1)`, [lanc]);
     const novo = randomUUID();
     await producao(C.tec.id, { id: novo, atividade: C.escavacao, torre: C.torres[0] });
     const ra = await areaDe(C.obra, hoje(), C.eng);
     await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
-    await expect(producao(C.tec.id, { atividade: C.escavacao, torre: C.torres[1] })).rejects.toThrow(/não aceita alterações/);
-    await expect(asUser(C.tec.id, `select public.excluir_producao($1)`, [novo])).rejects.toThrow(/não aceita alterações/);
+    // v1.2: outro fiscal ainda lança; a área volta para preenchimento
+    const extra = randomUUID();
+    await producao(C.tec.id, { id: extra, atividade: C.escavacao, torre: C.torres[1] });
+    expect((await areaDe(C.obra, hoje(), C.eng)).status).toBe('em_preenchimento');
+    await asUser(C.tec.id, `select public.excluir_producao($1)`, [extra]);
+    await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
+    await asUser(C.coord.id, `select public.devolver_area($1, 'Conferir')`, [ra.id]);
+    await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
+    expect((await areaDe(C.obra, hoje(), C.eng)).status).toBe('pendente_validacao');
   });
 
   it('indicadores: previsto (meta ou nº de torres), previsto até a data, realizado e aprovado', async () => {

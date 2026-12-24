@@ -33,8 +33,16 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
   const garantir = (h: number) => { if (y + h > BASE) novaPagina(); };
 
   // ---------------- capa / identificação
+  const ind = m.individual;
   const blocoIdentificacao = () => {
-    const pares: [string, string][] = [
+    const pares: [string, string][] = ind ? [
+      [tx.t('rel.obra'), `${m.obraCodigo} - ${m.obraNome}`],
+      [tx.t('rel.data'), m.data],
+      [tx.t('ind.area'), ind.area],
+      [tx.t('ind.fiscal'), ind.escopo === 'meus' ? ind.fiscal : tx.t('ind.todosFiscais')],
+      [tx.t('rel.status'), m.areas[0]?.statusTexto ?? '-'],
+      ['RDO', m.numero || tx.t('ind.rdoNaoAberto')],
+    ] : [
       [tx.t('rel.obra'), `${m.obraCodigo} - ${m.obraNome}`],
       [tx.t('rel.data'), m.data],
       [tx.t('rel.status'), `${m.statusTexto}${m.parcial ? ` (${tx.t('rdo.parcial')})` : ''}`],
@@ -42,12 +50,13 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     ];
     fonte(10, 'normal');
     const valores = pares.map(([, v]) => quebrar(v, W / 2 - 8).slice(0, 2));
-    const alturaLinha = (i: number) => 6 + Math.max(valores[i]!.length, valores[i + 1]?.length ?? 1) * 4.3;
-    const linhas = [0, 2].map(alturaLinha);
+    const linhas: number[] = [];
+    for (let i = 0; i < pares.length; i += 2) linhas.push(6 + Math.max(valores[i]!.length, valores[i + 1]?.length ?? 1) * 4.3);
     const altura = 5 + linhas.reduce((a, b) => a + b, 0);
     doc.setFillColor(...CINZA); doc.roundedRect(M, y, W, altura, 2, 2, 'F');
     pares.forEach(([r], i) => {
-      const x = M + 4 + (i % 2) * (W / 2), yy = y + 7 + (i >= 2 ? linhas[0]! : 0);
+      const linha = Math.floor(i / 2);
+      const x = M + 4 + (i % 2) * (W / 2), yy = y + 7 + linhas.slice(0, linha).reduce((a, b) => a + b, 0);
       fonte(7.5, 'bold', SUAVE); doc.text(r.toUpperCase(), x, yy);
       fonte(10, 'normal'); doc.text(valores[i]!, x, yy + 4.5);
     });
@@ -72,8 +81,8 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     for (const a of m.areas) {
       doc.setDrawColor(226, 232, 240); doc.line(M, y + 5, M + W, y + 5);
       fonte(9.5); doc.text(a.nome, M + 1, y + 3.5);
-      const cor = COR_STATUS[a.status] ?? SUAVE;
-      const rot = a.semOcorrencia ? `${a.statusTexto} - ${tx.t('area.semOcorrencia')}` : a.statusTexto;
+      const cor = a.semAtividade ? SUAVE : COR_STATUS[a.status] ?? SUAVE;
+      const rot = a.semAtividade ? tx.t('rel.semAtividade') : a.semOcorrencia ? `${a.statusTexto} - ${tx.t('area.semOcorrencia')}` : a.statusTexto;
       fonte(8.5, 'bold', cor); doc.text(rot, M + W - 1, y + 3.5, { align: 'right' });
       y += 7;
     }
@@ -83,6 +92,8 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
   // ---------------- áreas e registros
   let nFoto = 0;
   const secaoArea = (a: ModeloRdo['areas'][number]) => {
+    // Área sem atividade no dia: só aparece no quadro-resumo
+    if (a.semAtividade && !ind) return;
     // Título nunca fica sozinho no pé da página: reserva título + primeira linha
     garantir(10 + 14);
     doc.setFillColor(...MARINHO); doc.rect(M, y, W, 8, 'F');
@@ -186,12 +197,26 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
       m.ocorrencias.map((o) => [`${o.tipo}: ${o.titulo}${o.responsavel ? ` (${o.responsavel})` : ''}`, o.area, o.gravidade, o.status, o.prazo ?? '-']));
   };
 
+  const condicoes = () => {
+    const lista = m.condicoes ?? [];
+    if (!lista.length) return;
+    const porFiscal = !ind || ind.escopo === 'area';
+    tabela(tx.t('cond.titulo'),
+      [...(ind ? [] : [tx.t('ind.area')]), ...(porFiscal ? [tx.t('ind.fiscal')] : []), tx.t('cond.manha'), tx.t('cond.tarde'), tx.t('cond.condicao'), tx.t('cond.efetivo')],
+      [...(ind ? [] : [30]), ...(porFiscal ? [36] : []), 26, 26, W - 76 - (porFiscal ? 36 : 0) - (ind ? 0 : 30), 24],
+      lista.map((c) => [...(ind ? [] : [c.area]), ...(porFiscal ? [c.fiscal] : []), c.manha || '-', c.tarde || '-',
+        [c.condicao, c.observacao].filter(Boolean).join(' - ') || '-', c.efetivo || '-']));
+  };
+
   const assinaturas = () => {
-    if (!sec.assinaturas || !cfg.assinaturas.length) return;
+    // Relatório individual: o fiscal assina sempre; o modelo pode acrescentar (ex.: Contratada)
+    const nomes = ind ? [`${ind.escopo === 'meus' ? ind.fiscal : tx.t('ind.fiscal')} - ${tx.t('ind.fiscal')}`, ...cfg.assinaturas].slice(0, 4)
+      : sec.assinaturas ? cfg.assinaturas : [];
+    if (!nomes.length) return;
     garantir(40);
     fonte(11, 'bold', MARINHO); doc.text(tx.t('modelo.assinaturas'), M, y); y += 22;
-    const n = cfg.assinaturas.length; const larg = (W - 10 * (n - 1)) / n;
-    cfg.assinaturas.forEach((nome, i) => {
+    const n = nomes.length; const larg = (W - 10 * (n - 1)) / n;
+    nomes.forEach((nome, i) => {
       const x = M + i * (larg + 10);
       doc.setDrawColor(100, 116, 139); doc.line(x, y, x + larg, y);
       fonte(8.5, 'normal', SUAVE); doc.text(quebrar(nome, larg), x + larg / 2, y + 4.5, { align: 'center' });
@@ -222,11 +247,16 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
   };
 
   blocoIdentificacao();
-  if (sec.quadro_areas) quadroAreas();
+  if (sec.quadro_areas && !ind) quadroAreas();
+  condicoes();
   if (sec.registros) m.areas.forEach(secaoArea);
   producao();
   ocorrencias();
-  historico();
+  if (!ind) historico();
+  if (ind && ind.naFila > 0) {
+    fonte(8.5, 'normal', [180, 83, 9]); const ls = quebrar(tx.t('ind.naFila', { count: ind.naFila }), W);
+    garantir(ls.length * 4.2 + 4); doc.text(ls, M, y); y += ls.length * 4.2 + 4;
+  }
   assinaturas();
 
   // ---------------- cabeçalho e rodapé em todas as páginas
@@ -236,8 +266,9 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     doc.setFillColor(...MARINHO); doc.rect(0, 0, L, 20, 'F');
     doc.setFillColor(...VERDE); doc.rect(0, 20, L, 1.2, 'F');
     fonte(12, 'bold', [255, 255, 255]); doc.text(m.organizacao, M, 9);
-    fonte(8.5, 'normal', [255, 255, 255]); doc.text(quebrar(cfg.titulo ?? tx.t('rel.tituloDoc'), 120)[0] ?? '', M, 14.5);
-    fonte(12, 'bold', [255, 255, 255]); doc.text(`RDO ${m.numero}`, L - M, 9, { align: 'right' });
+    const titulo = ind ? tx.t(ind.escopo === 'meus' ? 'ind.tituloMeu' : 'ind.tituloArea') : cfg.titulo ?? tx.t('rel.tituloDoc');
+    fonte(8.5, 'normal', [255, 255, 255]); doc.text(quebrar(titulo, 120)[0] ?? '', M, 14.5);
+    fonte(12, 'bold', [255, 255, 255]); doc.text(ind ? quebrar(ind.area, 60)[0] ?? '' : `RDO ${m.numero}`, L - M, 9, { align: 'right' });
     fonte(8.5, 'normal', [255, 255, 255]); doc.text(m.data, L - M, 14.5, { align: 'right' });
     doc.setDrawColor(226, 232, 240); doc.line(M, A - 11, L - M, A - 11);
     fonte(7.5, 'normal', SUAVE);

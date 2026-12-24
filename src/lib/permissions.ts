@@ -63,3 +63,14 @@ export function podeNaArea(ctx: Contexto, orgId: string | null, obraId: string, 
     && (areaId === null || v.area_id === null || v.area_id === areaId)
     && v.permissoes.includes(permissao));
 }
+
+/** Vê o RDO Geral e os lançamentos de todos os fiscais da obra (espelho de rdo.ver_geral no servidor). */
+export function podeVerGeral(ctx: Contexto, orgId: string | null, obraId: string): boolean {
+  return podeNaArea(ctx, orgId, obraId, null, 'rdo.ver_geral');
+}
+
+/** Vê os lançamentos de todos os fiscais da área: quem vê o geral ou quem revisa/aprova/devolve a área. */
+export function podeVerArea(ctx: Contexto, orgId: string | null, obraId: string, areaId: string): boolean {
+  return podeVerGeral(ctx, orgId, obraId)
+    || ['registro.revisar', 'registro.aprovar', 'registro.devolver'].some((p) => podeNaArea(ctx, orgId, obraId, areaId, p));
+}
