@@ -9,6 +9,7 @@ import type { Atividade, LinhaProducao } from '@/lib/producao';
 import type { Ocorrencia } from '@/lib/ocorrencias';
 import type { CondicoesDados } from '@/offline/db';
 import { configEfetiva, type ConfigRelatorio } from './config';
+import { dadosDoc } from './construtora';
 import { aplicarConfig, linhasDoRegistro, type CondicaoRel, type ModeloRdo, type Textos } from './modelo';
 
 type I18n = Record<string, string> | null | undefined;
@@ -43,6 +44,7 @@ export interface EntradaIndividual {
   naFila: number;
   config?: ConfigRelatorio | null;
   emitidoEm: string;
+  obraDoc?: Parameters<typeof dadosDoc>[0];
 }
 
 /** Do escopo "meus": item sem autor é do aparelho (ainda não subiu), logo é do próprio fiscal. */
@@ -103,6 +105,7 @@ export function montarModeloIndividual(e: EntradaIndividual, tx: Textos): Modelo
     })),
     condicoes,
     individual: { fiscal: e.usuario.nome, area: nomeArea, escopo: e.escopo, naFila: e.naFila },
+    doc: dadosDoc(e.obraDoc, e.data, e.idioma, filtra(e.condicoes, (c) => c.autorId)),
   };
   // O relatório individual não filtra áreas pelo modelo: é sempre a área do fiscal
   const cfg = modelo.config!;

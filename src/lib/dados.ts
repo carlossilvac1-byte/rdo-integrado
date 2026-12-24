@@ -7,7 +7,8 @@ import { supabase } from './supabase';
 import { gravarCache, lerCache, bancoLocal, type CondicoesLocal, type EfetivoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
 import type { AnexoEnviado, ApiSync } from '@/offline/sync';
 
-export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null }
+export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null;
+  contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; horario_trabalho?: string | null }
 export interface Area { id: string; chave: string; nome_i18n: Record<string, string>; descricao_i18n: Record<string, string>; icone: string; ordem: number; ativa: boolean }
 export interface Estrutura { id: string; obra_id: string; numero: string; tipo: string | null; latitude: number | null; longitude: number | null }
 export interface Versao { id: string; numero: number; esquema: Esquema }
@@ -33,7 +34,7 @@ export async function redeOuCache<T>(chave: string, buscar: () => Promise<T>): P
 export const ok = <T>(r: { data: T | null; error: unknown }): T => { if (r.error) throw r.error; return r.data as T; };
 
 export const obterObras = (org: string) => redeOuCache<Obra[]>(`obras:${org}`, async () =>
-  ok(await supabase.from('obras').select('id,organizacao_id,projeto_id,codigo,nome,status,tensao_kv,inicio_previsto,termino_previsto')
+  ok(await supabase.from('obras').select('*')
     .eq('organizacao_id', org).is('excluido_em', null).order('codigo')));
 
 export const obterAreas = (org: string) => redeOuCache<Area[]>(`areas:${org}`, async () =>

@@ -317,7 +317,8 @@
     "revisar": "Revisar",
     "revisada": "Área revisada. Esperando aprobación.",
     "revisarAviso": "¿Confirma que revisó los registros de esta área? Otra persona hará la aprobación.",
-    "aceitaNovoLancamento": "Esta área ya fue enviada, pero aún acepta registros de otros fiscales. Un nuevo registro la devuelve a \"en llenado\" y debe enviarse de nuevo."
+    "aceitaNovoLancamento": "Esta área ya fue enviada, pero sigue aceptando nuevos registros del día (otra torre o frente, otro fiscal). El nuevo registro la devuelve a \"en llenado\" y se envía de nuevo. Solo la consolidación del RDO cierra el día.",
+    "novoRegistroFrente": "Nuevo registro (otra torre o frente)"
   },
   "dash": {
     "obrasAtivas": "Obras activas",
@@ -396,7 +397,8 @@
     "progresso": "{{n}} de {{total}} áreas con actividad aprobadas",
     "nenhumaAtividade": "Aún no hay áreas con actividad",
     "minhasAreas": "Mis áreas",
-    "nenhumaAprovada": "Ninguna área con actividad fue aprobada. Para consolidar así (p. ej., obra parada), indique la justificación."
+    "nenhumaAprovada": "Ninguna área con actividad fue aprobada. Para consolidar así (p. ej., obra parada), indique la justificación.",
+    "novoNaArea": "Nuevo registro en {{area}}"
   },
   "registro": {
     "versaoFormulario": "Versión {{n}} del formulario",
@@ -917,5 +919,15 @@
     "fotoIndisponivel": "Foto no disponible",
     "codigo": "Código",
     "revisao": "Revisión"
+  },
+  "pdfp": {
+    "registrosAreas": "Registros de las áreas",
+    "quando": "Cuándo",
+    "alvo": "Área / RDO",
+    "mudanca": "Cambio",
+    "quemMotivo": "Quién / motivo",
+    "emitidoPor": "Emisor",
+    "observacao": "Observación",
+    "chuvaMm": "Lluvia (mm)"
   }
 }

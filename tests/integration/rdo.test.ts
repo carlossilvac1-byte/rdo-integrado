@@ -193,8 +193,14 @@ describe('aprovação e devolução', () => {
     await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
     await asUser(C.coord.id, `select public.aprovar_area($1)`, [ra.id]);
     expect((await areaDe(rdoId, C.eng)).status).toBe('aprovado');
-    // Aprovada (fluxo com aprovação): não aceita mais lançamento
-    await expect(salvar(C.tec.id, { id: regId, dados: dadosOk(), base: 4 })).rejects.toThrow(/não aceita alterações/);
+    // v1.5: aprovada ainda aceita lançamento (outra torre/frente) e volta para preenchimento; depois é aprovada de novo
+    const extra = await salvar(C.tec.id, { dados: dadosOk() });
+    expect(extra.situacao).toBe('ok');
+    expect((await areaDe(rdoId, C.eng)).status).toBe('em_preenchimento');
+    await asAdmin(`update registros set excluido_em = now() where id = $1`, [extra.id]);
+    await asUser(C.tec.id, `select public.enviar_area($1)`, [ra.id]);
+    await asUser(C.coord.id, `select public.aprovar_area($1)`, [ra.id]);
+    expect((await areaDe(rdoId, C.eng)).status).toBe('aprovado');
   });
 
   it('"sem ocorrência" só com área vazia e também passa por validação', async () => {
@@ -208,7 +214,8 @@ describe('aprovação e devolução', () => {
   it('histórico de transições registra autor e motivo', async () => {
     const ra = await areaDe(rdoId, C.eng);
     const t = await asUser(C.gestor.id, `select de, para, justificativa from transicoes where entidade_id=$1 order by id`, [ra.id]);
-    expect(t.map((x) => x.para)).toEqual(['em_preenchimento', 'pendente_validacao', 'em_preenchimento', 'pendente_validacao', 'devolvido', 'em_preenchimento', 'pendente_validacao', 'aprovado']);
+    expect(t.map((x) => x.para)).toEqual(['em_preenchimento', 'pendente_validacao', 'em_preenchimento', 'pendente_validacao', 'devolvido', 'em_preenchimento', 'pendente_validacao', 'aprovado',
+      'em_preenchimento', 'pendente_validacao', 'aprovado']);
     expect(t.find((x) => x.para === 'devolvido')?.justificativa).toBe('Informar horas trabalhadas');
   });
 });

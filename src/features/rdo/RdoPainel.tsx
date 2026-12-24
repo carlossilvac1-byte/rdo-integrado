@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronRight, FileDown, Lock, MessageCircle, RotateCcw, Layers } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Plus, FileDown, Lock, MessageCircle, RotateCcw, Layers } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { EfetivoDia } from './EfetivoDia';
 import { corStatusArea, corStatusRdo } from './status';
 
 type Acao = 'consolidar' | 'fechar' | 'reabrir' | null;
+const novoId = () => crypto.randomUUID();
 
 export default function RdoPainel() {
   const { obra = '', data = '' } = useParams();
@@ -25,7 +26,7 @@ export default function RdoPainel() {
   const qc = useQueryClient();
   const online = useOnline();
   const { contexto, orgAtual } = useAuth();
-  const { obras, areas } = useCadastros();
+  const { obras, areas, formularios } = useCadastros();
   const rdoQ = useRdoDia(obra, data);
   const { registros: locais } = useLocais(obra, data);
   const [acao, setAcao] = useState<Acao>(null);
@@ -115,9 +116,9 @@ export default function RdoPainel() {
             const st = ra?.status ?? 'nao_iniciado';
             const nLocal = locais.filter((r) => r.area_id === a.id && r.status !== 'sincronizado' && !r.excluir).length;
             return (
-              <li key={a.id}>
+              <li key={a.id} className="flex items-stretch gap-1">
                 <Link to={`/rdo/${obra}/${data}/area/${a.id}`} data-testid={`area-${a.chave}`}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-fundo p-3 ring-1 ring-transparent hover:ring-marinho/30">
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-fundo p-3 ring-1 ring-transparent hover:ring-marinho/30">
                   <div className="min-w-0">
                     <div className="truncate font-semibold text-marinho">{textoI18n(a.nome_i18n, i18n.language)}</div>
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -128,6 +129,16 @@ export default function RdoPainel() {
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
                 </Link>
+                {(!rdo || rdo.status === 'em_preenchimento') && podeNaArea(contexto, orgAtual, obra, a.id, 'registro.preencher') && (
+                  <Link to={(() => {
+                    const fs = (formularios.data ?? []).filter((x) => x.area_id === a.id && x.ativo && x.versao);
+                    return fs.length === 1 ? `/rdo/${obra}/${data}/area/${a.id}/registro/${novoId()}?f=${fs[0]!.id}` : `/rdo/${obra}/${data}/area/${a.id}?novo=1`;
+                  })()} aria-label={t('rdo.novoNaArea', { area: textoI18n(a.nome_i18n, i18n.language) })}
+                    title={t('rdo.novoNaArea', { area: textoI18n(a.nome_i18n, i18n.language) })}
+                    className="flex w-12 shrink-0 items-center justify-center rounded-lg bg-verde text-white hover:bg-verde/90">
+                    <Plus className="h-5 w-5" aria-hidden />
+                  </Link>
+                )}
               </li>
             );
           })}

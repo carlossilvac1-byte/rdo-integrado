@@ -317,7 +317,8 @@
     "revisar": "Review",
     "revisada": "Area reviewed. Awaiting approval.",
     "revisarAviso": "Confirm you checked this area's records? Someone else will approve it.",
-    "aceitaNovoLancamento": "This area was already sent but still accepts entries from other inspectors. A new entry returns it to \"in progress\" and it must be sent again."
+    "aceitaNovoLancamento": "This area was already sent but still accepts new records for the day (another tower or front, another inspector). A new record returns it to \"in progress\" and it is sent again. Only consolidating the report closes the day.",
+    "novoRegistroFrente": "New record (another tower or front)"
   },
   "dash": {
     "obrasAtivas": "Active sites",
@@ -396,7 +397,8 @@
     "progresso": "{{n}} of {{total}} active areas approved",
     "nenhumaAtividade": "No area with activity yet",
     "minhasAreas": "My areas",
-    "nenhumaAprovada": "No area with activity was approved. To consolidate anyway (e.g. site stopped), give a justification."
+    "nenhumaAprovada": "No area with activity was approved. To consolidate anyway (e.g. site stopped), give a justification.",
+    "novoNaArea": "New record in {{area}}"
   },
   "registro": {
     "versaoFormulario": "Form version {{n}}",
@@ -917,5 +919,15 @@
     "fotoIndisponivel": "Photo unavailable",
     "codigo": "Code",
     "revisao": "Revision"
+  },
+  "pdfp": {
+    "registrosAreas": "Area records",
+    "quando": "When",
+    "alvo": "Area / report",
+    "mudanca": "Change",
+    "quemMotivo": "Who / reason",
+    "emitidoPor": "Issued by",
+    "observacao": "Notes",
+    "chuvaMm": "Rain (mm)"
   }
 }

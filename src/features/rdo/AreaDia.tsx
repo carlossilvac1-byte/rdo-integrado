@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, CloudUpload, Eye, FileDown, MessageCircle, Share2, Plus, Send, Siren, Undo2, FileX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AreaTexto, Aviso, Botao, Cartao, Carregando, Modal, Selo } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { useOnline } from '@/hooks/useOnline';
@@ -51,7 +51,9 @@ export default function AreaDia() {
   const prodServidor = useProducaoServidor(ra?.id);
   const prodLocal = useProducaoLocal(obra, data);
   const torresLancadas = useTorresLancadas(obra);
-  const [modo, setModo] = useState<Modo>(null);
+  const [busca] = useSearchParams();
+  // Atalho do painel ("+" da área com mais de um formulário): já abre a escolha do formulário
+  const [modo, setModo] = useState<Modo>(() => (busca.get('novo') === '1' ? 'novo' : null));
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -64,6 +66,7 @@ export default function AreaDia() {
   const oc = useOcorrencias();
   const pessoas = usePessoasDaObra(obra);
   useEffect(() => { precarregarPdf(); }, []);
+
 
   const a = areas.data?.find((x) => x.id === area);
   if (!a || rdoQ.isLoading) return <Carregando texto={t('app.carregando')} />;
@@ -89,7 +92,7 @@ export default function AreaDia() {
   const temFila = locais.some((r) => r.status !== 'sincronizado') || fotos.some((f) => idsLocais.has(f.registro_id))
     || prodLocal.some((p) => p.area_id === area && p.status !== 'sincronizado');
   const fluxo = fluxoVigente(fluxos.data ?? [], obra, area);
-  const editavel = areaEditavel(rdo?.status, ra?.status, fluxo.modo) && pode('registro.preencher');
+  const editavel = areaEditavel(rdo?.status) && pode('registro.preencher');
   const atrasada = envioAtrasado(fluxo.prazo_envio, ra?.status, data, hojeIso(), new Date());
   const emValidacao = rdo?.status === 'em_preenchimento';
   const podeRevisar = emValidacao && fluxo.modo === 'dupla' && status === 'pendente_validacao' && pode('registro.revisar');
@@ -148,7 +151,7 @@ export default function AreaDia() {
           condicao: (c.condicao ?? '') as CondicoesDados['condicao'], efetivo: c.efetivo,
           pluviometria_mm: c.pluviometria_mm != null ? Number(c.pluviometria_mm) : null, observacao: c.observacao ?? '', autorId: c.autor_id })),
       ],
-      pessoas: pessoas.data ?? [], naFila, config: modeloVigente(modelos, obra)?.config ?? null,
+      pessoas: pessoas.data ?? [], naFila, config: modeloVigente(modelos, obra)?.config ?? null, obraDoc: o,
       emitidoEm: new Date().toLocaleString(lng, { dateStyle: 'short', timeStyle: 'short' }),
     };
   }
@@ -228,6 +231,7 @@ export default function AreaDia() {
   function novo(formId: string) {
     nav(`/rdo/${obra}/${data}/area/${area}/registro/${crypto.randomUUID()}?f=${formId}`);
   }
+  const iniciarNovo = () => (forms.length === 1 ? novo(forms[0]!.id) : setModo('novo'));
 
   return (
     <div className="space-y-4">
@@ -239,6 +243,9 @@ export default function AreaDia() {
       {ra?.motivo_devolucao && status === 'devolvido' && <Aviso tipo="erro">{t('area.devolvidaPor')}: {ra.motivo_devolucao}</Aviso>}
       {ra?.sem_ocorrencia && <Aviso>{t('area.semOcorrenciaDeclarada')}{ra.observacao ? `: ${ra.observacao}` : ''}</Aviso>}
       {status === 'nao_iniciado' && !ra?.sem_ocorrencia && <Aviso>{t('area.naoIniciadaAviso')}</Aviso>}
+      {editavel && forms.length > 0 && (
+        <Botao className="w-full sm:w-auto" icone={<Plus className="h-5 w-5" />} onClick={iniciarNovo} data-testid="novo-registro-topo">{t('area.novoRegistroFrente')}</Botao>
+      )}
       {editavel && voltaAoLancar(ra?.status) && <Aviso>{t('area.aceitaNovoLancamento')}</Aviso>}
       {aviso && <Aviso tipo="sucesso">{aviso}</Aviso>}
       {erro && !modo && <Aviso tipo="erro">{erro}</Aviso>}
@@ -249,9 +256,7 @@ export default function AreaDia() {
           atual={condMinha} local={condLocal} editavel={podeCondicoes} />
       )}
 
-      <Cartao titulo={t('area.registros')} acao={editavel && forms.length > 0 && (
-        <Botao icone={<Plus className="h-4 w-4" />} onClick={() => (forms.length === 1 ? novo(forms[0]!.id) : setModo('novo'))}>{t('area.novoRegistro')}</Botao>
-      )}>
+      <Cartao titulo={t('area.registros')}>
         {lista.length === 0 ? <p className="text-sm text-slate-500">{t('area.semRegistros')}</p> : (
           <ul className="space-y-2">
             {lista.map((r) => {

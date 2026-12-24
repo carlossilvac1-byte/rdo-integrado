@@ -12,6 +12,12 @@ export interface AreaRel { chave?: string; nome: string; status: string; statusT
 export interface CondicaoRel { area: string; fiscal: string; manha: string; tarde: string; condicao: string; efetivo: string; observacao: string | null; pluviometria?: string }
 /** Relatório de um fiscal (ou da área), gerado no aparelho sem depender das outras áreas. */
 export interface IndividualRel { fiscal: string; area: string; escopo: 'meus' | 'area'; naFila: number }
+/** Dados de cabeçalho do documento (contrato da obra e clima do dia), como no RDO da construtora. */
+export interface DadosDoc {
+  contrato?: string | null; cliente?: string | null; dataOs?: string | null; inicio?: string | null; termino?: string | null;
+  duracao?: string; horario?: string | null; diaSemana?: string;
+  clima?: { manha: 'bom' | 'parcial' | 'chuva' | null; tarde: 'bom' | 'parcial' | 'chuva' | null; pluviometria: string };
+}
 export interface ProducaoRel { area: string; atividade: string; unidade: string; torre: string | null; quantidade: number; quantidadeTexto: string; observacao: string | null }
 export interface OcorrenciaRel { tipo: string; titulo: string; categoria: string; gravidade: string; gravidadeChave: string; status: string; area: string; prazo: string | null; responsavel: string | null }
 export interface TransicaoRel { em: string; alvo: string; de: string; para: string; ator: string; justificativa: string | null }
@@ -36,6 +42,7 @@ export interface ModeloRdo {
   idioma?: string;
   condicoes?: CondicaoRel[];
   individual?: IndividualRel;
+  doc?: DadosDoc;
 }
 
 /** Aplica o modelo de relatório: áreas escolhidas (vazio = todas). */

@@ -59,10 +59,11 @@ describe('relatório do RDO', () => {
     expect(paginas).toBeGreaterThan(1);
     const bruto = doc.output();
     expect(bruto).toContain(`Página ${paginas} de ${paginas}`);
-    expect(bruto).toContain('RDO TN13-0042');
-    expect(bruto).toContain('Foto 6 - Fotografias');
-    expect(bruto).not.toContain('Foto 7');
-    expect(bruto).toContain('foto indispon');
+    expect(bruto).toContain('TN13-0042');
+    expect(bruto).toContain('RDO - RELATÓRIO DIÁRIO DE OBRA');
+    expect(bruto).toContain('Imagem 6: Fotografias');
+    expect(bruto).toContain('Imagem 7: Fotografias');      // a 7ª está indisponível: moldura com aviso, numerada
+    expect(bruto).toContain('Foto indisponível');
     if (process.env.SALVAR_PDF) writeFileSync(process.env.SALVAR_PDF, Buffer.from(doc.output('arraybuffer')));
   });
 
@@ -85,9 +86,9 @@ describe('relatório do RDO', () => {
       ocorrencias: [{ tipo: 'Pendência', titulo: 'Falta de stub na T-002', categoria: 'Material', gravidade: 'Alta', gravidadeChave: 'alta', status: 'Aberta', area: 'Engenharia', prazo: '29/12/2026', responsavel: 'Construtora' }] });
     const doc = gerarPdf(m, imagens, tx, false);
     const bruto = doc.output();
-    for (const texto of ['Relatório Diário de Obra - Fiscalização', 'Frente de fundações', 'Produção do dia', 'Escavação de fundações', '2,5 km',
-      'Falta de stub na T-002', 'Fiscal EDP', 'Construtora', 'Documento controlado EDP', 'Foto 6 - Fotografias']) expect(bruto).toContain(texto);
-    expect(bruto).not.toContain('Histórico');
+    for (const texto of ['Relatório Diário de Obra - Fiscalização', 'FRENTE DE FUNDAÇÕES', 'PRODUÇÃO DO DIA', 'Escavação de fundações', '2,5',
+      'Falta de stub na T-002', 'Fiscal EDP', 'Construtora', 'Documento controlado EDP', 'Imagem 6: Fotografias']) expect(bruto).toContain(texto);
+    expect(bruto).not.toContain('HISTÓRICO');
     if (process.env.SALVAR_PDF_V1) writeFileSync(process.env.SALVAR_PDF_V1, Buffer.from(doc.output('arraybuffer')));
   });
 });

@@ -3,7 +3,7 @@ import i18n, { textoI18n } from '@/i18n';
 import { dataBr, numeroRdo, obterCondicoes, obterEfetivo, obterVersao, urlsAssinadas, type Anexo, type RdoArea, type RegistroServidor } from '@/lib/dados';
 import { bancoLocal } from '@/offline/db';
 import { somarEfetivo } from '@/lib/efetivo';
-import { climaRdo, compararCodigo, dataCurta, diasRestantes, unidadeRdo, type ModeloConstrutora } from './construtora';
+import { climaRdo, compararCodigo, dadosDoc, dataCurta, diasRestantes, unidadeRdo, type ModeloConstrutora } from './construtora';
 import { montarModeloIndividual, textoCondicoes, type EntradaIndividual } from './individual';
 import { campos } from '@/lib/esquema';
 import { supabase } from '@/lib/supabase';
@@ -23,7 +23,7 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
   const tx = textos(idioma);
   const rdo = ok(await supabase.from('rdos').select('*').eq('id', rdoId).single()) as any;
   const [obra, org, areas, ras, regs, est, pessoas] = await Promise.all([
-    supabase.from('obras').select('codigo,nome').eq('id', rdo.obra_id).single().then(ok) as Promise<any>,
+    supabase.from('obras').select('*').eq('id', rdo.obra_id).single().then(ok) as Promise<any>,
     supabase.from('organizacoes').select('nome,nome_exibicao').eq('id', rdo.organizacao_id).single().then(ok) as Promise<any>,
     supabase.from('areas').select('id,chave,nome_i18n,ordem,ativa').eq('organizacao_id', rdo.organizacao_id).order('ordem').then(ok) as Promise<any[]>,
     supabase.from('rdo_areas').select('*').eq('rdo_id', rdoId).then(ok) as Promise<RdoArea[]>,
@@ -60,6 +60,7 @@ export async function carregarModelo(rdoId: string, idioma: string): Promise<Mod
     obraNome: obra.nome,
     numero: numeroRdo(obra.codigo, rdo.numero),
     data: dataBr(rdo.data, idioma),
+    doc: dadosDoc(obra, rdo.data, idioma, condicoes),
     status: rdo.status,
     statusTexto: tx.t(`rdo.status.${rdo.status}`),
     parcial: rdo.parcial,

@@ -62,3 +62,16 @@ test('gestor grava comentários e baixa o RDO Geral no layout da construtora', a
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   expect(sim.find((c) => c.rota.endsWith('salvar_comentarios_rdo'))!.corpo).toMatchObject({ p_contratada: 'Frente parada por chuva às 15h.', p_contratante: 'Ciente.' });
 });
+
+test('área já aprovada continua aceitando novo registro (outra torre) pelo "+" do painel', async ({ page }) => {
+  const sim = await simularSupabase(page, 'tecnico');
+  abrirRdo(sim.estado, OBRA, dataHoje());
+  sim.estado.tabelas.rdo_areas!.find((x) => x.area_id && x.id.startsWith('ra-engenharia')).status = 'aprovado';
+  await entrar(page);
+  await page.goto(`/#/rdo/${OBRA}/${dataHoje()}`);
+  await page.getByRole('link', { name: 'Novo registro em Engenharia' }).click();
+  await expect(page).toHaveURL(/\/area\/.+\/registro\/.+\?f=/);
+  await page.goto(`/#/rdo/${OBRA}/${dataHoje()}/area/${sim.estado.tabelas.rdo_areas!.find((x) => x.id.startsWith('ra-engenharia')).area_id}`);
+  await expect(page.getByTestId('novo-registro-topo')).toBeVisible();
+  await expect(page.getByText('continua aceitando novos registros do dia')).toBeVisible();
+});

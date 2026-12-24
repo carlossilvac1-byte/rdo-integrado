@@ -93,13 +93,13 @@ describe('relatório individual (v1.2)', () => {
     const m = montarModeloIndividual(entrada(), tx);
     const doc = gerarPdf(m, {}, tx, false);
     const bruto = doc.output();
-    expect(bruto).toContain('ind.tituloMeu');
-    expect(bruto).toContain('Fiscal A - ind.fiscal');
-    expect(bruto).toContain('cond.titulo');
+    expect(bruto).toContain('IND.TITULOMEU - ENGENHARIA');
+    expect(bruto).toContain('ind.fiscal - Engenharia');   // cargo na assinatura
+    expect(bruto).toContain('COND.TITULO');
     expect(bruto).toContain('Armação 2/1');
-    expect(bruto).not.toContain('rel.situacaoAreas');
-    expect(bruto).not.toContain('rel.historico');
-    expect(bruto).toContain('rel.fotosIndisponiveis');   // foto local não carregada no teste: aviso, sem travar
+    expect(bruto).not.toContain('REL.SITUACAOAREAS');
+    expect(bruto).not.toContain('REL.HISTORICO');
+    expect(bruto).toContain('pdfc.fotoIndisponivel');     // foto local não carregada no teste: moldura com aviso, sem travar
   });
 });
 

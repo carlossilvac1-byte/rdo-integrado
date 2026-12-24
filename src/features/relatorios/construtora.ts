@@ -56,3 +56,20 @@ export function diasRestantes(dataIso: string, terminoIso: string | null): strin
 }
 
 export const dataCurta = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '--');
+
+/** Cabeçalho do documento a partir da obra e das condições do dia (vale para o RDO Geral e o individual). */
+export function dadosDoc(
+  obra: { contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; inicio_previsto?: string | null; termino_previsto?: string | null; horario_trabalho?: string | null } | undefined,
+  dataIso: string, idioma: string,
+  condicoes: { clima_manha?: string | null; clima_tarde?: string | null; pluviometria_mm?: number | string | null }[],
+) {
+  const pl = condicoes.map((c) => (c.pluviometria_mm != null && c.pluviometria_mm !== '' ? Number(c.pluviometria_mm) : null)).filter((x): x is number => x !== null);
+  return {
+    contrato: obra?.contrato ?? null, cliente: obra?.cliente ?? null, dataOs: obra?.data_ordem_servico ? dataCurta(obra.data_ordem_servico) : null,
+    inicio: obra?.inicio_previsto ? dataCurta(obra.inicio_previsto) : null, termino: obra?.termino_previsto ? dataCurta(obra.termino_previsto) : null,
+    duracao: diasRestantes(dataIso, obra?.termino_previsto ?? null), horario: obra?.horario_trabalho ?? null,
+    diaSemana: new Date(`${dataIso}T12:00:00Z`).toLocaleDateString(idioma, { weekday: 'long', timeZone: 'UTC' }),
+    clima: { manha: climaRdo(condicoes.map((c) => c.clima_manha)), tarde: climaRdo(condicoes.map((c) => c.clima_tarde)),
+      pluviometria: pl.length ? `${Math.max(...pl).toLocaleString(idioma, { maximumFractionDigits: 1 })} mm` : '--' },
+  };
+}

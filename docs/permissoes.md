@@ -28,9 +28,9 @@ Papéis novos podem ser criados por organização. O catálogo completo está na
   "Área inteira" no relatório.
 - Para autorizar alguém a ver o detalhamento, o administrador dá a essa pessoa o papel Gestor de obra ou Leitor
   no vínculo da obra (Administração > Usuários).
-- Vários fiscais na mesma área: área enviada e ainda não aprovada continua aceitando lançamentos; o novo lançamento
-  devolve a área para "em preenchimento" (fica no histórico) e ela é enviada de novo. Aprovada só reabre por devolução
-  (no fluxo automático, aceita e pede novo envio).
+- Vários fiscais na mesma área / outra torre: enquanto o RDO do dia estiver em preenchimento, a área sempre aceita
+  lançamentos, mesmo enviada ou aprovada (v1.5). O novo lançamento devolve a área para "em preenchimento" (fica no
+  histórico) e ela é enviada de novo. Só a consolidação do RDO fecha o dia.
 - Consolidação: área sem nenhuma atividade no dia não é pendência e não pede justificativa. Sem nenhuma área aprovada,
   a justificativa continua obrigatória.
 

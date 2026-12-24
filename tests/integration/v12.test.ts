@@ -128,8 +128,9 @@ describe('vários fiscais na mesma área', () => {
     expect((await areaDe(data, C.eng)).status).toBe('em_preenchimento');
     await asUser(C.fiscalB.id, `select public.enviar_area($1)`, [ra.id]);
     await asUser(C.coord.id, `select public.aprovar_area($1)`, [ra.id]);
-    // aprovada (fluxo com aprovação): fechada para novos lançamentos
-    await expect(producao(C.fiscalB.id, data, null, C.cabos)).rejects.toThrow(/não aceita alterações/);
+    // v1.5: aprovada ainda aceita (outra frente) e volta para preenchimento
+    await producao(C.fiscalB.id, data, null, C.cabos);
+    expect((await areaDe(data, C.eng)).status).toBe('em_preenchimento');
   });
 
   it('fluxo automático: área aprovada também aceita e pede novo envio', async () => {

@@ -7,13 +7,11 @@ export const corStatusRdo = { em_preenchimento: 'azul', consolidado: 'amarelo', 
 
 /**
  * Área aceita lançamentos? (o servidor confere de novo)
- * v1.2: enviada e ainda não aprovada continua aceitando (vários fiscais na mesma área);
- * no fluxo automático, também a aprovada. O novo lançamento devolve a área para preenchimento.
+ * v1.5: enquanto o RDO do dia estiver em preenchimento, sempre (outra torre, outra frente,
+ * outro fiscal). Lançamento novo em área enviada ou aprovada a devolve para preenchimento.
  */
-export const areaEditavel = (rdoStatus: string | undefined, areaStatus: StatusArea | undefined, modoFluxo?: string) =>
-  (rdoStatus === undefined || rdoStatus === 'em_preenchimento')
-  && (areaStatus === undefined || ['nao_iniciado', 'em_preenchimento', 'devolvido', 'pendente_validacao', 'revisado'].includes(areaStatus)
-    || (areaStatus === 'aprovado' && modoFluxo === 'automatico'));
+export const areaEditavel = (rdoStatus: string | undefined) =>
+  rdoStatus === undefined || rdoStatus === 'em_preenchimento';
 
 /** Área enviada que voltará para preenchimento se receber novo lançamento. */
 export const voltaAoLancar = (areaStatus: StatusArea | undefined) =>

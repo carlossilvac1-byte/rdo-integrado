@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 1.5.0 — Dia sempre aberto e PDFs com padrão de documento de obra (24/12/2026)
+- **Área não trava mais**: enquanto o RDO do dia estiver em preenchimento, qualquer área aceita novos registros
+  (outra torre, outra frente, outro fiscal), mesmo já enviada ou aprovada. O novo lançamento (ou foto) devolve a
+  área para "em preenchimento" com registro no histórico, e ela é enviada/aprovada de novo. Só a consolidação
+  do RDO fecha o dia.
+- Botão grande **"Novo registro (outra torre ou frente)"** no topo da área e botão **"+"** em cada área do
+  painel do RDO (abre direto o formulário quando a área tem um só).
+- **PDF do relatório individual e do RDO Geral redesenhados** no padrão de documento de obra (como as planilhas
+  de RDO das construtoras): cabeçalho com organização, título, nº, data e dia da semana, contrato, data da OS,
+  início/término, duração restante e clima (Bom/Parcial/Chuva, pluviometria, horário) em todas as páginas;
+  grade com bordas; faixas de seção; campos do formulário em quadro rótulo/valor; fotos em moldura numeradas
+  "Imagem N"; tabelas de condições, produção, ocorrências e histórico; quadro de assinaturas; rodapé com
+  código, revisão e "Página x de y".
+- Banco: migration 1900; script `atualizar-v1.5.sql`.
+
 ## 1.4.0 — RDO no layout da construtora (24/12/2026)
 - **Modelo de relatório "Modelo da construtora"** para o PDF do RDO Geral, no mesmo formato do RDO usado nos
   contratos de LT: cabeçalho com nº, data e dia da semana, contrato, data da OS, início/término e duração
