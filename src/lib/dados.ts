@@ -4,15 +4,15 @@
  */
 import type { Esquema } from './esquema';
 import { supabase } from './supabase';
-import { gravarCache, lerCache, bancoLocal, type CondicoesLocal, type EfetivoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
+import { gravarCache, lerCache, bancoLocal, type CondicoesLocal, type DiaLocal, type EfetivoLocal, type Nucleo, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from '@/offline/db';
 import type { AnexoEnviado, ApiSync } from '@/offline/sync';
 
 export interface Obra { id: string; organizacao_id: string; projeto_id: string; codigo: string; nome: string; status: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null;
-  contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; horario_trabalho?: string | null }
+  contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; horario_trabalho?: string | null; construtora_id?: string | null; catalogo?: string | null }
 export interface Area { id: string; chave: string; nome_i18n: Record<string, string>; descricao_i18n: Record<string, string>; icone: string; ordem: number; ativa: boolean }
-export interface Estrutura { id: string; obra_id: string; numero: string; tipo: string | null; latitude: number | null; longitude: number | null }
+export interface Estrutura { id: string; obra_id: string; numero: string; tipo: string | null; latitude: number | null; longitude: number | null; impedimento?: string | null }
 export interface Versao { id: string; numero: number; esquema: Esquema }
-export interface FormularioPublicado { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; ordem: number; ativo: boolean; versao: Versao | null }
+export interface FormularioPublicado { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; ordem: number; ativo: boolean; uso?: 'registro' | 'atividade'; versao: Versao | null }
 
 export async function redeOuCache<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
   if (navigator.onLine) {
@@ -42,12 +42,12 @@ export const obterAreas = (org: string) => redeOuCache<Area[]>(`areas:${org}`, a
     .eq('organizacao_id', org).is('excluido_em', null).order('ordem')));
 
 export const obterEstruturas = (obra: string) => redeOuCache<Estrutura[]>(`estruturas:${obra}`, async () =>
-  ok(await supabase.from('estruturas').select('id,obra_id,numero,tipo,latitude,longitude')
+  ok(await supabase.from('estruturas').select('id,obra_id,numero,tipo,latitude,longitude,impedimento')
     .eq('obra_id', obra).is('excluido_em', null).order('ordem').order('numero')));
 
 export const obterFormularios = (org: string) => redeOuCache<FormularioPublicado[]>(`formularios:${org}`, async () => {
   const lista = ok(await supabase.from('formularios')
-    .select('id,area_id,chave,nome_i18n,ordem,ativo,versao:formulario_versoes!formularios_versao_publicada_fk(id,numero,esquema)')
+    .select('id,area_id,chave,nome_i18n,ordem,ativo,uso,versao:formulario_versoes!formularios_versao_publicada_fk(id,numero,esquema)')
     .eq('organizacao_id', org).is('excluido_em', null).order('ordem').order('chave')) as unknown as FormularioPublicado[];
   for (const f of lista) if (f.versao) await gravarCache(`versao:${f.versao.id}`, f.versao);
   return lista;
@@ -60,14 +60,18 @@ export const obterVersao = (id: string) => redeOuCache<Versao>(`versao:${id}`, a
 /** Baixa tudo o que o técnico precisa para trabalhar sem internet. */
 export async function baixarCadastros(org: string): Promise<void> {
   const [obras] = await Promise.all([obterObras(org), obterAreas(org), obterFormularios(org)]);
-  await Promise.all(obras.filter((o) => o.status === 'ativa').map((o) => obterEstruturas(o.id).catch(() => undefined)));
+  await Promise.all(obras.filter((o) => o.status === 'ativa').flatMap((o) => [obterEstruturas(o.id).catch(() => undefined), obterTrechos(o.id).catch(() => undefined)]));
 }
 
 // ------------------------------------------------------------------ RDO
-export interface Rdo { id: string; organizacao_id: string; obra_id: string; data: string; numero: number; status: 'em_preenchimento' | 'consolidado' | 'fechado'; parcial: boolean; justificativa: string | null; versao_atual: number; consolidado_em: string | null; fechado_em: string | null; comentario_contratada?: string | null; comentario_contratante?: string | null }
+export interface Rdo { id: string; organizacao_id: string; obra_id: string; data: string; numero: number; status: 'em_preenchimento' | 'consolidado' | 'fechado'; parcial: boolean; justificativa: string | null; versao_atual: number; consolidado_em: string | null; fechado_em: string | null; comentario_contratada?: string | null; comentario_contratante?: string | null;
+  clima_manha?: string | null; clima_tarde?: string | null; condicao?: string | null; pluviometria_mm?: number | string | null; horario_trabalho?: string | null;
+  observacoes_gerais?: string | null; comentarios_blocos?: Record<string, { contratada?: string | null; contratante?: string | null }>;
+  sem_ocorrencias?: Record<string, { por: string; em: string }>; dia_revisao?: number; dia_alteracoes?: Record<string, { por: string; em: string; rev: number }>;
+  efetivo_revisao?: number; efetivo_por?: string | null; efetivo_em?: string | null }
 export type StatusArea = 'nao_iniciado' | 'em_preenchimento' | 'pendente_validacao' | 'revisado' | 'aprovado' | 'devolvido';
-export interface RdoArea { id: string; rdo_id: string; obra_id: string; area_id: string; status: StatusArea; sem_ocorrencia: boolean; observacao: string | null; motivo_devolucao: string | null; enviado_em: string | null; aprovado_em: string | null }
-export interface RegistroServidor { id: string; rdo_area_id: string; area_id: string; formulario_versao_id: string; dados: Record<string, unknown>; revisao: number; autor_id: string; criado_em: string; atualizado_em: string }
+export interface RdoArea { id: string; rdo_id: string; obra_id: string; area_id: string; status: StatusArea; sem_ocorrencia: boolean; observacao: string | null; motivo_devolucao: string | null; enviado_em: string | null; aprovado_em: string | null; enviado_por?: string | null; aprovado_por?: string | null }
+export interface RegistroServidor { id: string; rdo_area_id: string; area_id: string; formulario_versao_id: string; dados: Record<string, unknown>; nucleo?: Nucleo | null; revisao: number; autor_id: string; criado_em: string; atualizado_em: string }
 export interface Anexo { id: string; registro_id: string; campo_chave: string; storage_path: string; mime: string; bytes: number }
 
 export async function obterRdo(obra: string, data: string): Promise<{ rdo: Rdo | null; areas: RdoArea[] }> {
@@ -100,6 +104,24 @@ export async function obterRegistrosServidor(rdoArea: string): Promise<{ registr
   });
 }
 
+/** Todos os registros do RDO que o usuário pode ver (todas as áreas). */
+export const obterRegistrosRdo = (rdo: string) => redeOuCache<{ registros: RegistroServidor[]; anexos: Anexo[] }>(`registros_rdo:${rdo}`, async () => {
+  const registros = ok(await supabase.from('registros').select('id,rdo_area_id,area_id,formulario_versao_id,dados,nucleo,revisao,autor_id,criado_em,atualizado_em')
+    .eq('rdo_id', rdo).is('excluido_em', null).order('criado_em')) as RegistroServidor[];
+  const anexos = registros.length ? ok(await supabase.from('anexos').select('id,registro_id,campo_chave,storage_path,mime,bytes')
+    .in('registro_id', registros.map((r) => r.id)).is('excluido_em', null).order('criado_em')) as Anexo[] : [];
+  return { registros, anexos };
+});
+
+export interface Trecho { id: string; obra_id: string; nome: string; ordem: number; catalogo: string | null }
+/** Blocos da obra (ex.: linha e seccionamento). Sem blocos, a obra é um bloco só. */
+export const obterTrechos = (obra: string) => redeOuCache<Trecho[]>(`trechos:${obra}`, async () =>
+  ok(await supabase.from('trechos').select('id,obra_id,nome,ordem,catalogo').eq('obra_id', obra).is('excluido_em', null).order('ordem').order('nome')) as Trecho[]);
+
+export interface Empresa { id: string; tipo: 'concessionaria' | 'construtora' | 'outra'; razao_social: string; nome_fantasia: string | null; cnpj: string | null; ativa: boolean; logo_path: string | null }
+export const obterEmpresas = (org: string) => redeOuCache<Empresa[]>(`empresas:${org}`, async () =>
+  ok(await supabase.from('empresas').select('id,tipo,razao_social,nome_fantasia,cnpj,ativa,logo_path').eq('organizacao_id', org).is('excluido_em', null).order('razao_social')) as Empresa[]);
+
 export async function urlsAssinadas(paths: string[]): Promise<Record<string, string>> {
   if (!paths.length || !navigator.onLine) return {};
   const { data } = await supabase.storage.from('evidencias').createSignedUrls(paths, 600);
@@ -112,6 +134,7 @@ export const apiSupabase: ApiSync = {
     const { data, error } = await supabase.rpc('salvar_registro', {
       p_id: r.id, p_obra: r.obra_id, p_data: r.data, p_area: r.area_id, p_formulario_versao: r.formulario_versao_id,
       p_dados: r.dados, p_revisao_base: r.revisao, p_client_op: opId, p_criado_no_aparelho_em: new Date(r.criado_em).toISOString(),
+      ...(r.nucleo ? { p_nucleo: r.nucleo } : {}),
     });
     if (error) throw error;
     return data;
@@ -151,9 +174,15 @@ export const apiSupabase: ApiSync = {
     if (error) throw error;
     return data;
   },
-  async salvarEfetivo(e: EfetivoLocal) {
-    const { error } = await supabase.rpc('salvar_efetivo', { p_obra: e.obra_id, p_data: e.data, p_linhas: e.linhas });
+  async salvarEfetivo(e: EfetivoLocal, opId: string) {
+    const { data, error } = await supabase.rpc('salvar_efetivo_rdo', { p_obra: e.obra_id, p_data: e.data, p_linhas: e.linhas, p_base: e.base ?? null, p_client_op: opId });
     if (error) throw error;
+    return data;
+  },
+  async salvarDia(d: DiaLocal, opId: string) {
+    const { data, error } = await supabase.rpc('salvar_dia', { p_obra: d.obra_id, p_data: d.data, p_dados: d.campos, p_base: d.base, p_client_op: opId });
+    if (error) throw error;
+    return data;
   },
   async salvarCondicoes(c: CondicoesLocal) {
     const { error } = await supabase.rpc('salvar_condicoes', { p_id: c.id, p_obra: c.obra_id, p_data: c.data, p_area: c.area_id, p_dados: c.dados });
@@ -173,10 +202,10 @@ export const obterEfetivo = (obra: string, data: string) => redeOuCache<EfetivoS
   return ok(r) as EfetivoServidor[];
 });
 
-/** Última lista do próprio usuário antes da data (para "copiar do dia anterior"). */
-export async function ultimoEfetivo(obra: string, antes: string, eu: string): Promise<EfetivoServidor[]> {
+/** Lista de efetivo do último dia informado antes da data (para "copiar do dia anterior"). */
+export async function ultimoEfetivo(obra: string, antes: string): Promise<EfetivoServidor[]> {
   const r = await supabase.from('efetivo_dia').select('id,autor_id,data,categoria,empresa,descricao,quantidade,ordem')
-    .eq('obra_id', obra).eq('autor_id', eu).lt('data', antes).is('excluido_em', null).order('data', { ascending: false }).order('ordem').limit(300);
+    .eq('obra_id', obra).lt('data', antes).is('excluido_em', null).order('data', { ascending: false }).order('ordem').limit(300);
   if (r.error) return [];
   const lista = (r.data ?? []) as EfetivoServidor[];
   return lista.filter((x) => x.data === lista[0]?.data);

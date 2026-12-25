@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '@/features/auth/useAuth';
 import { apiSupabase, baixarCadastros, obterObras } from '@/lib/dados';
 import { baixarCadastrosExtras } from '@/lib/cadastrosExtras';
+import { useLogo } from '@/lib/logo';
 import { organizacoesAtivas } from '@/lib/permissions';
 import { registrarEventosDeRede, useSync } from '@/offline/sync';
 import { IndicadorConexao } from './IndicadorConexao';
@@ -34,10 +35,13 @@ export function Layout() {
 
   // Fim de cada ciclo da fila: recarrega o que veio do servidor
   const sync = useSync();
+  const org = contexto.organizacoes.find((o) => o.id === orgAtual);
+  const logo = useLogo(org?.logo_path);
+  const marca = logo && <span className="flex h-9 items-center rounded bg-white px-2 py-1"><img src={logo.dataUrl} alt={org?.nome ?? ''} className="h-7 max-w-[8rem] object-contain" data-testid="logo-app" /></span>;
   const anterior = useRef(sync.estado);
   useEffect(() => {
     if (anterior.current === 'sincronizando' && (sync.estado === 'sincronizado' || sync.estado === 'erro')) {
-      for (const k of ['registros', 'rdo', 'rdos', 'rdo_areas', 'producao', 'ocorrencias', 'ocorrencia', 'indicadores', 'torres_lancadas']) {
+      for (const k of ['registros', 'rdo', 'rdos', 'rdo_areas', 'producao', 'ocorrencias', 'ocorrencia', 'indicadores', 'torres_lancadas', 'registros_rdo', 'producao_rdo', 'efetivo']) {
         void qc.invalidateQueries({ queryKey: [k] });
       }
     }
@@ -53,7 +57,7 @@ export function Layout() {
     <div className="flex min-h-dvh bg-fundo">
       {/* Menu lateral (computador) */}
       <aside className="hidden w-60 shrink-0 flex-col bg-marinho p-4 text-white md:flex">
-        <div className="mb-6 text-lg font-bold">{t('app.nome')}</div>
+        <div className="mb-6 space-y-2">{logo && <span className="flex h-14 items-center justify-center rounded-lg bg-white p-2"><img src={logo.dataUrl} alt={org?.nome ?? ''} className="max-h-full max-w-full object-contain" /></span>}<div className="text-lg font-bold">{t('app.nome')}</div></div>
         <nav className="flex flex-1 flex-col gap-1">
           {itens.map((i) => (
             <NavLink key={i.id} to={i.rota} end={i.rota === '/'} className={link}>
@@ -70,7 +74,7 @@ export function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-marinho px-4 py-3 text-white md:bg-white md:text-marinho md:shadow-sm">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="font-bold md:hidden">{t('app.nome')}</span>
+            <span className="md:hidden">{marca ?? <span className="font-bold">{t('app.nome')}</span>}</span>
             {orgs.length > 1 ? (
               <select
                 aria-label={t('menu.organizacao')}
@@ -84,16 +88,17 @@ export function Layout() {
               <span className="hidden truncate text-sm font-medium md:inline">{orgs[0]?.nome}</span>
             )}
           </div>
-          <IndicadorConexao />
+          <div className="flex items-center gap-1"><IndicadorConexao />
+            <NavLink to="/configuracoes" aria-label={t('menu.configuracoes')} className="flex h-10 w-10 items-center justify-center rounded-lg md:hidden"><Settings className="h-5 w-5" aria-hidden /></NavLink></div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 md:p-6">
+        <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-28 md:p-6">
           <Outlet />
         </main>
 
         {/* Navegação inferior (celular) */}
         <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-          {itens.map((i) => (
+          {itens.filter((i) => !i.foraDaBarra).map((i) => (
             <NavLink key={i.id} to={i.rota} end={i.rota === '/'} className={linkInferior} aria-label={t(i.rotulo)}>
               <span className="relative"><i.icone className="h-5 w-5" aria-hidden />
                 {i.id === 'ocorrencias' && <span className="absolute -right-3 -top-2"><ContadorOcorrencias /></span>}</span>

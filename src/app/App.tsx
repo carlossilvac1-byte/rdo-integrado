@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Carregando } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { organizacoesAtivas } from '@/lib/permissions';
@@ -20,9 +20,10 @@ import Formularios from '@/features/admin/formularios/Formularios';
 import Obras from '@/features/admin/obras/Obras';
 import Torres from '@/features/admin/obras/Torres';
 import Usuarios from '@/features/admin/usuarios/Usuarios';
-import AreaDia from '@/features/rdo/AreaDia';
+import Documentos from '@/features/documentos/Documentos';
+import Marca from '@/features/admin/marca/Marca';
 import RdoLista from '@/features/rdo/RdoLista';
-import RdoPainel from '@/features/rdo/RdoPainel';
+import RdoDia from '@/features/rdo/RdoDia';
 import RegistroEditor from '@/features/rdo/RegistroEditor';
 import Sincronizacao from '@/features/rdo/Sincronizacao';
 import Ocorrencias from '@/features/ocorrencias/Ocorrencias';
@@ -31,6 +32,12 @@ import Producao from '@/features/producao/Producao';
 import Fluxos from '@/features/admin/fluxos/Fluxos';
 import Atividades from '@/features/admin/atividades/Atividades';
 import ModelosRelatorio from '@/features/admin/modelos/ModelosRelatorio';
+
+/** Endereço antigo da área: agora tudo fica na tela única do RDO. */
+function AreaAntiga() {
+  const { obra, data, area } = useParams();
+  return <Navigate to={`/rdo/${obra}/${data}?area=${area}`} replace />;
+}
 
 function Rotas() {
   const { t } = useTranslation();
@@ -60,13 +67,14 @@ function Rotas() {
         <Route index element={<Inicio />} />
         <Route path="configuracoes" element={<Configuracoes />} />
         <Route path="rdos" element={<RdoLista />} />
-        <Route path="rdo/:obra/:data" element={<RdoPainel />} />
-        <Route path="rdo/:obra/:data/area/:area" element={<AreaDia />} />
+        <Route path="rdo/:obra/:data" element={<RdoDia />} />
+        <Route path="rdo/:obra/:data/area/:area" element={<AreaAntiga />} />
         <Route path="rdo/:obra/:data/area/:area/registro/:id" element={<RegistroEditor />} />
         <Route path="sincronizacao" element={<Sincronizacao />} />
         <Route path="ocorrencias" element={<Ocorrencias />} />
         <Route path="ocorrencias/nova" element={<OcorrenciaEditor />} />
         <Route path="ocorrencias/:id" element={<OcorrenciaEditor />} />
+        <Route path="documentos" element={<Documentos />} />
         <Route path="producao" element={<Producao />} />
         <Route path="admin" element={<AdminInicio />} />
         <Route path="admin/obras" element={<Obras />} />
@@ -78,6 +86,7 @@ function Rotas() {
         <Route path="admin/formularios/:id" element={<EditorFormulario />} />
         <Route path="admin/fluxos" element={<Fluxos />} />
         <Route path="admin/atividades" element={<Atividades />} />
+        <Route path="admin/marca" element={<Marca />} />
         <Route path="admin/modelos" element={<ModelosRelatorio />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

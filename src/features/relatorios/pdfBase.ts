@@ -26,6 +26,7 @@ export interface CabecalhoDoc {
   clima: { manha: ClimaRdo; tarde: ClimaRdo; pluviometria: string; horario: string };
   rodapeEsq: string;
   codigo?: string | null; revisao?: string | null;
+  logoEsquerda?: ImagemRel | null; logoDireita?: ImagemRel | null;
 }
 
 export type Alinhar = 'l' | 'c' | 'r';
@@ -50,6 +51,11 @@ export class Folha {
   caixa(x: number, y: number, w: number, h: number, fill?: Cor) {
     const d = this.doc; d.setDrawColor(70, 70, 70); d.setLineWidth(0.2);
     if (fill) { d.setFillColor(...fill); d.rect(x, y, w, h, 'FD'); } else d.rect(x, y, w, h);
+  }
+  /** Imagem centralizada na moldura, sem distorcer. */
+  imagem(im: ImagemRel, x: number, y: number, w: number, h: number) {
+    const k = Math.min(w / im.w, h / im.h);
+    this.doc.addImage(im.dataUrl, im.formato ?? 'JPEG', x + (w - im.w * k) / 2, y + (h - im.h * k) / 2, im.w * k, im.h * k, undefined, 'FAST');
   }
   espaco(h = 3) { this.y += h; }
 
@@ -157,28 +163,52 @@ export class Folha {
   }
 
   /** Grade de fotos, 3 por linha, com moldura e "Imagem N: legenda". Retorna o próximo número. */
+  alturaFotos(porLinha = 3) { return porLinha === 1 ? 95 : porLinha === 2 ? 62 : 44; }
   fotos(lista: { path: string; legenda: string }[], imagens: Record<string, ImagemRel>, inicio = 1, porLinha = 3): number {
     const d = this.doc;
     const cw = (this.W - 4 * (porLinha - 1)) / porLinha; const ch = porLinha === 1 ? 95 : porLinha === 2 ? 62 : 44;
     let n = inicio;
     for (let i = 0; i < lista.length; i += porLinha) {
-      this.garantir(ch + 8);
+      this.garantir(ch + 11);
       lista.slice(i, i + porLinha).forEach((f, j) => {
         const x = this.M + j * (cw + 4);
         this.caixa(x, this.y, cw, ch);
         const im = imagens[f.path];
         if (im) {
-          const k = Math.min((cw - 2) / im.w, (ch - 2) / im.h);
-          const w = im.w * k, h = im.h * k;
-          d.addImage(im.dataUrl, 'JPEG', x + (cw - w) / 2, this.y + (ch - h) / 2, w, h, undefined, 'FAST');
+          this.imagem(im, x + 1, this.y + 1, cw - 2, ch - 2);
         } else { this.fonte(7, 'normal', SUAVE); d.text(this.tx.t('pdfc.fotoIndisponivel'), x + cw / 2, this.y + ch / 2, { align: 'center' }); }
-        this.caixa(x, this.y + ch, cw, 5, CINZA);
-        this.fonte(6.8); d.text(this.quebrar(`${this.tx.t('pdfc.imagem')} ${n}: ${f.legenda}`, cw - 2)[0] ?? '', x + 1.2, this.y + ch + 3.5);
+        this.caixa(x, this.y + ch, cw, 7.6, CINZA);
+        this.fonte(6.8); d.text(this.quebrar(`${this.tx.t('pdfc.imagem')} ${n}: ${f.legenda}`, cw - 2.4).slice(0, 2), x + 1.2, this.y + ch + 3);
         n += 1;
       });
-      this.y += ch + 8;
+      this.y += ch + 10.5;
     }
     return n;
+  }
+
+  /** Duas tabelas lado a lado (mão de obra indireta e direta), linha a linha, repetindo o cabeçalho na quebra. */
+  duasColunas(titulos: [string, string], cab: string[], listas: [string[][], string[][]], totais: [string, string]) {
+    const d = this.doc; const meia = (this.W - 4) / 2; const lg = [32, meia - 44, 12]; const xs = [this.M, this.M + meia + 4];
+    const cabecalho = () => {
+      xs.forEach((x, k) => { this.caixa(x, this.y, meia, 5, CINZA); this.fonte(7.5, 'bold'); d.text(titulos[k]!, x + meia / 2, this.y + 3.5, { align: 'center' }); });
+      this.y += 5;
+      xs.forEach((x) => { this.caixa(x, this.y, meia, 4.6); this.fonte(6.5, 'bold', SUAVE); let xx = x; cab.forEach((c, i) => { if (i) d.line(xx, this.y, xx, this.y + 4.6); d.text(c, xx + lg[i]! / 2, this.y + 3.2, { align: 'center' }); xx += lg[i]!; }); });
+      this.y += 4.6;
+    };
+    this.garantir(20); cabecalho();
+    const n = Math.max(listas[0].length, listas[1].length, 1);
+    for (let i = 0; i < n; i++) {
+      this.fonte(7.2);
+      const cel = listas.map((l) => (l[i] ?? (i === 0 ? ['--', '--', '--'] : null))?.map((c, k) => this.quebrar(c, lg[k]! - 2)) ?? null);
+      const h = Math.max(4.4, ...cel.flatMap((c) => (c ? c.map((x) => x.length * 3.1 + 1.3) : [0])));
+      if (this.y + h > this.BASE) { this.nova(); cabecalho(); this.fonte(7.2); }
+      cel.forEach((c, k) => { if (!c) return; let xx = xs[k]!; this.caixa(xx, this.y, meia, h);
+        c.forEach((t, j) => { if (j) d.line(xx, this.y, xx, this.y + h); d.text(t, j === 2 ? xx + lg[j]! / 2 : xx + 1.2, this.y + 3.1, { align: j === 2 ? 'center' : 'left' }); xx += lg[j]!; }); });
+      this.y += h;
+    }
+    this.garantir(5);
+    xs.forEach((x, k) => { this.caixa(x, this.y, meia, 5, CINZA); this.fonte(7.5, 'bold'); d.text(totais[k]!, x + meia - 2, this.y + 3.5, { align: 'right' }); });
+    this.y += 5;
   }
 
   assinaturas(lista: { nome: string; cargo: string }[]) {
@@ -215,12 +245,16 @@ export class Folha {
     for (let p = 1; p <= total; p++) {
       d.setPage(p);
       const y0 = 8;
-      this.caixa(M, y0, 48, 16); this.caixa(M + 48, y0, W - 88, 16); this.caixa(M + W - 40, y0, 40, 16);
-      d.setFillColor(...MARINHO); d.rect(M + 0.2, y0 + 0.2, 47.6, 15.6, 'F');
-      this.fonte(9.5, 'bold', [255, 255, 255]); d.text(this.quebrar(c.organizacao, 44).slice(0, 2), M + 24, y0 + 7, { align: 'center' });
-      this.fonte(10.5, 'bold'); d.text(c.titulo, M + 48 + (W - 88) / 2, c.subtitulo ? y0 + 6.8 : y0 + 9, { align: 'center' });
-      if (c.subtitulo) { this.fonte(8, 'bold', SUAVE); d.text(this.quebrar(c.subtitulo, W - 92)[0] ?? '', M + 48 + (W - 88) / 2, y0 + 11.8, { align: 'center' }); }
-      this.fonte(8, 'bold'); d.text(`${tx.t('pdfc.numero')}:`, M + W - 38, y0 + 4.5); d.text(`${tx.t('rel.data')}:`, M + W - 38, y0 + 9);
+      const le = 44, ld = c.logoDireita ? 32 : 0, lt = W - le - ld - 36; const meio = M + le + lt / 2;
+      this.caixa(M, y0, le, 16); this.caixa(M + le, y0, lt, 16); if (ld) this.caixa(M + le + lt, y0, ld, 16); this.caixa(M + W - 36, y0, 36, 16);
+      if (c.logoEsquerda) this.imagem(c.logoEsquerda, M + 1.5, y0 + 1.5, le - 3, 13);
+      else { this.fonte(9.5, 'bold', MARINHO); const n = this.quebrar(c.organizacao, le - 4).slice(0, 2); d.text(n, M + le / 2, y0 + (n.length > 1 ? 7 : 9), { align: 'center' }); }
+      if (c.logoDireita) this.imagem(c.logoDireita, M + le + lt + 1.5, y0 + 1.5, ld - 3, 13);
+      this.fonte(lt < 85 ? 9 : 10.5, 'bold'); const tit = this.quebrar(c.titulo, lt - 4).slice(0, 2); const sub = c.subtitulo ? (this.fonte(7.5, 'bold'), this.quebrar(c.subtitulo, lt - 4).slice(0, 2)) : [];
+      const alto = tit.length * 4.2 + sub.length * 3.2; let yt = y0 + 8 - alto / 2 + 3.2;
+      this.fonte(lt < 85 ? 9 : 10.5, 'bold'); for (const l of tit) { d.text(l, meio, yt, { align: 'center' }); yt += 4.2; }
+      this.fonte(7.5, 'bold', SUAVE); for (const l of sub) { d.text(l, meio, yt, { align: 'center' }); yt += 3.2; }
+      this.fonte(8, 'bold'); d.text(`${tx.t('pdfc.numero')}:`, M + W - 34.5, y0 + 4.5); d.text(`${tx.t('rel.data')}:`, M + W - 34.5, y0 + 9);
       this.fonte(8); d.text(c.numero, M + W - 2, y0 + 4.5, { align: 'right' }); d.text(c.data, M + W - 2, y0 + 9, { align: 'right' });
       d.text(c.diaSemana, M + W - 2, y0 + 13.5, { align: 'right' });
       const c1 = 105, c2 = 47, c3 = W - c1 - c2;

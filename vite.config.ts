@@ -32,7 +32,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
+          globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,json}'],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: 'index.html',
           // Dados do Supabase nunca são servidos do cache do service worker;
           // o armazenamento offline de dados será feito no IndexedDB (Etapa 4).

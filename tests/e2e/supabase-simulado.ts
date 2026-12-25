@@ -23,9 +23,16 @@ const USUARIO = '77777777-7777-4777-8777-777777777777';
 const ESQUEMA = JSON.parse(readFileSync('tests/fixtures/esquema-producao.json', 'utf8'));
 const FOTO = readFileSync('tests/fixtures/foto-paisagem.jpg');
 
-type Perfil = 'sem-acesso' | 'tecnico' | 'admin';
+type Perfil = 'sem-acesso' | 'tecnico' | 'admin' | 'coordenador';
 
-export function contexto(perfil: Perfil) {
+export const AREAS_SIM = [['engenharia', 'Engenharia'], ['sso', 'SSO'], ['meio_ambiente', 'Meio Ambiente'], ['infraestrutura', 'Infraestrutura'], ['qualidade', 'Qualidade'], ['logistica', 'Logística']] as const;
+export const idArea = (i: number) => `55555555-5555-4555-8555-55555555555${5 + i <= 9 ? 5 + i : 'a'}`;
+const ESQ_ATIVIDADE = { secoes: [{ chave: 'evidencias', titulo: { 'pt-BR': 'Fotos e documentos' }, campos: [
+  { chave: 'fotos', tipo: 'fotos', rotulo: { 'pt-BR': 'Fotos' }, max: 30 }, { chave: 'documentos', tipo: 'documentos', rotulo: { 'pt-BR': 'Documentos' }, max: 5 }] }] };
+const ESQ_SSO = { secoes: [{ chave: 'sso', titulo: { 'pt-BR': 'Segurança' }, campos: [{ chave: 'houve_desvio', tipo: 'sim_nao', rotulo: { 'pt-BR': 'Houve desvio?' }, obrigatorio: true }] }, ...ESQ_ATIVIDADE.secoes] };
+
+export function contexto(perfil: Perfil, logo: string | null = null) {
+  const admin = perfil === 'admin' || perfil === 'coordenador';
   const usuario = { id: USUARIO, email: 'carlos@teste.local', nome: 'Carlos Teste', idioma: 'pt-BR', superadmin: false, status: 'ativo' };
   if (perfil === 'sem-acesso') {
     return { usuario, organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR'], status: 'aguardando', permissoes: [] }], vinculos: [] };
@@ -33,10 +40,10 @@ export function contexto(perfil: Perfil) {
   const gestor = ['dashboard.ver', 'obra.ver', 'rdo.abrir', 'rdo.consolidar', 'rdo.fechar', 'rdo.reabrir', 'registro.aprovar', 'registro.devolver', 'registro.revisar', 'registro.ver', 'relatorio.gerar', 'rdo.ver_geral'];
   return {
     usuario,
-    organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: null, idiomas: ['pt-BR', 'es', 'en'], status: 'ativo',
-      permissoes: perfil === 'admin' ? ['admin.areas', 'admin.formularios', 'admin.obras', 'admin.usuarios', 'admin.fluxos', 'admin.atividades', 'admin.relatorios'] : [] }],
-    vinculos: [{ organizacao_id: ORG, obra_id: perfil === 'admin' ? null : OBRA, area_id: perfil === 'admin' ? null : AREA_ENG,
-      permissoes: perfil === 'admin' ? gestor : ['obra.ver', 'rdo.abrir', 'registro.preencher', 'registro.ver'] }],
+    organizacoes: [{ id: ORG, slug: 'edp-teste', nome: 'EDP Teste', logo_path: logo, idiomas: ['pt-BR', 'es', 'en'], status: 'ativo',
+      permissoes: admin ? ['admin.organizacao', 'admin.areas', 'admin.formularios', 'admin.obras', 'admin.usuarios', 'admin.fluxos', 'admin.atividades', 'admin.relatorios'] : [] }],
+    vinculos: [{ organizacao_id: ORG, obra_id: admin ? null : OBRA, area_id: admin ? null : AREA_ENG,
+      permissoes: perfil === 'coordenador' ? [...gestor, 'registro.preencher'] : perfil === 'admin' ? gestor : ['obra.ver', 'rdo.abrir', 'registro.preencher', 'registro.ver'] }],
   };
 }
 
@@ -54,22 +61,24 @@ export interface Estado {
   tabelas: Record<string, any[]>;
   ops: Map<string, unknown>;
   arquivos: string[];
+  conteudo: Map<string, Buffer>;
 }
 
-function estadoInicial(): Estado {
+export function estadoInicial(): Estado {
   const nome = (pt: string) => ({ 'pt-BR': pt });
   return {
-    ops: new Map(), arquivos: [],
+    ops: new Map(), arquivos: [], conteudo: new Map(),
     tabelas: {
       obras: [{ id: OBRA, organizacao_id: ORG, projeto_id: 'p1', codigo: 'TN13', nome: 'Lote 13', status: 'ativa', tensao_kv: 500, inicio_previsto: null, termino_previsto: null }],
       projetos: [{ id: 'p1', organizacao_id: ORG, codigo: 'LT-C3', nome: 'LT 500 kV Colinas–Ribeiro Gonçalves C3', tensao_kv: 500, status: 'ativo' }],
-      areas: [
-        { id: AREA_ENG, organizacao_id: ORG, chave: 'engenharia', nome_i18n: { 'pt-BR': 'Engenharia', es: 'Ingeniería', en: 'Engineering' }, descricao_i18n: {}, icone: 'hard-hat', ordem: 1, ativa: true },
-        { id: AREA_SSO, organizacao_id: ORG, chave: 'sso', nome_i18n: nome('SSO'), descricao_i18n: {}, icone: 'shield', ordem: 2, ativa: true },
-      ],
+      areas: AREAS_SIM.map(([chave, n], i) => ({ id: idArea(i), organizacao_id: ORG, chave, nome_i18n: chave === 'engenharia' ? { 'pt-BR': n, es: 'Ingeniería', en: 'Engineering' } : nome(n), descricao_i18n: {}, icone: 'x', ordem: i + 1, ativa: true, excluido_em: null })),
       formularios: [{ id: FORM_ENG, organizacao_id: ORG, area_id: AREA_ENG, chave: 'producao_diaria', nome_i18n: nome('Produção diária'), ordem: 0, ativo: true,
-        rascunho: ESQUEMA, versao_publicada_id: VERSAO_ENG, versao: { id: VERSAO_ENG, numero: 1, esquema: ESQUEMA }, versoes: [{ id: VERSAO_ENG }] }],
-      formulario_versoes: [{ id: VERSAO_ENG, formulario_id: FORM_ENG, numero: 1, esquema: ESQUEMA, publicado_em: '2026-12-01T10:00:00Z', notas: 'Versão inicial padrão' }],
+        rascunho: ESQUEMA, versao_publicada_id: VERSAO_ENG, versao: { id: VERSAO_ENG, numero: 1, esquema: ESQUEMA }, versoes: [{ id: VERSAO_ENG }], uso: 'registro' },
+        ...AREAS_SIM.map(([chave], i) => ({ id: `f-atv-${i}`, organizacao_id: ORG, area_id: idArea(i), chave: `atividade_${chave}`, nome_i18n: nome('Atividade'), ordem: -10, ativo: true, uso: 'atividade', rascunho: ESQ_ATIVIDADE,
+          versao_publicada_id: `v-atv-${i}`, versao: { id: `v-atv-${i}`, numero: 1, esquema: chave === 'sso' ? ESQ_SSO : ESQ_ATIVIDADE }, versoes: [{ id: `v-atv-${i}` }] }))],
+      formulario_versoes: [{ id: VERSAO_ENG, formulario_id: FORM_ENG, numero: 1, esquema: ESQUEMA, publicado_em: '2026-12-01T10:00:00Z', notas: 'Versão inicial padrão' },
+        ...AREAS_SIM.map(([chave], i) => ({ id: `v-atv-${i}`, formulario_id: `f-atv-${i}`, numero: 1, esquema: chave === 'sso' ? ESQ_SSO : ESQ_ATIVIDADE, publicado_em: '2026-12-25T10:00:00Z' }))],
+      empresas: [], trechos: [],
       estruturas: [{ id: TORRE, obra_id: OBRA, ordem: 1, numero: 'T-001', tipo: 'Ancoragem', latitude: null, longitude: null },
         { id: TORRE2, obra_id: OBRA, ordem: 2, numero: 'T-002', tipo: 'Suspensão', latitude: null, longitude: null }],
       atividades: [
@@ -85,7 +94,7 @@ function estadoInicial(): Estado {
       solicitacoes_acesso: [{ id: SOL, organizacao_id: ORG, status: 'aguardando', mensagem: 'Sou técnico da TN13', motivo_decisao: null, criado_em: '2026-12-21T12:00:00Z', usuario: { nome: 'Joana Campo', email: 'joana@teste.local' } }],
       condicoes_dia: [], efetivo_dia: [],
       membros_organizacao: [], convites: [], rdos: [], rdo_areas: [], registros: [], anexos: [], transicoes: [], rdo_versoes: [],
-      organizacoes: [{ id: ORG, nome: 'EDP Teste', nome_exibicao: 'EDP Teste' }],
+      organizacoes: [{ id: ORG, nome: 'EDP Teste', nome_exibicao: 'EDP Teste', logo_path: null }],
     },
   };
 }
@@ -112,9 +121,9 @@ function filtrar(linhas: any[], params: URLSearchParams) {
 }
 
 /** Simula o Supabase. Retorna as chamadas e o estado para conferência. */
-export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senhaCorreta?: string; falharPrimeiroSalvar?: boolean } = {}) {
+export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senhaCorreta?: string; falharPrimeiroSalvar?: boolean; estado?: Estado } = {}) {
   const chamadas: { metodo: string; rota: string; corpo: any }[] = [];
-  const est = estadoInicial();
+  const est = opcoes.estado ?? estadoInicial();
   let falhar = Boolean(opcoes.falharPrimeiroSalvar);
 
   await page.route('https://supabase.teste.local/**', async (route) => {
@@ -141,7 +150,12 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
     if (rota.startsWith('/storage/v1/object/sign/evidencias')) {
       return json(route, (corpo?.paths ?? []).map((p: string) => ({ path: p, signedURL: `/object/sign/evidencias/${p}?token=x`, signedUrl: `https://supabase.teste.local/arquivo/${p}`, error: null })));
     }
+    if (rota.startsWith('/storage/v1/object/') && req.method() === 'GET') {
+      const c = est.conteudo.get(rota.replace(/^\/storage\/v1\/object\/(authenticated\/)?evidencias\//, ''));
+      return c ? route.fulfill({ status: 200, contentType: 'image/png', body: c }) : json(route, { message: 'não existe' }, 404);
+    }
     if (rota.startsWith('/storage/v1/object/evidencias/')) {
+      const bruto = req.postDataBuffer(); if (bruto) est.conteudo.set(rota.replace('/storage/v1/object/evidencias/', ''), bruto);
       est.arquivos.push(rota.replace('/storage/v1/object/evidencias/', ''));
       return json(route, { Key: rota });
     }
@@ -153,7 +167,7 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
       switch (fn) {
         case 'aceitar_convites': return json(route, 0);
         case 'registrar_acesso': return route.fulfill({ status: 204 });
-        case 'meu_contexto': return json(route, contexto(perfil));
+        case 'meu_contexto': return json(route, contexto(perfil, T.organizacoes![0].logo_path));
         case 'solicitar_acesso':
           return corpo?.p_slug === 'nao-existe' ? json(route, { code: 'P0002', message: 'Código de organização não encontrado' }, 404) : json(route, SOL);
         case 'decidir_solicitacao': case 'cancelar_convite': case 'salvar_vinculos': case 'definir_status_membro': return route.fulfill({ status: 204 });
@@ -164,11 +178,11 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
           const rdo = abrirRdo(est, corpo.p_obra, corpo.p_data);
           const ra = T.rdo_areas!.find((x) => x.rdo_id === rdo && x.area_id === corpo.p_area);
           const atual = T.registros!.find((x) => x.id === corpo.p_id);
-          if (atual && atual.revisao !== corpo.p_revisao_base) return json(route, { situacao: 'conflito', id: atual.id, revisao: atual.revisao, dados: atual.dados });
-          if (atual) Object.assign(atual, { dados: corpo.p_dados, revisao: atual.revisao + 1 });
+          if (atual && atual.revisao !== corpo.p_revisao_base) return json(route, { situacao: 'conflito', id: atual.id, revisao: atual.revisao, dados: atual.dados, nucleo: atual.nucleo });
+          if (atual) Object.assign(atual, { nucleo: corpo.p_nucleo ?? null, dados: corpo.p_dados, revisao: atual.revisao + 1 });
           else T.registros!.push({ id: corpo.p_id, rdo_id: rdo, rdo_area_id: ra.id, area_id: corpo.p_area, formulario_versao_id: corpo.p_formulario_versao,
-            dados: corpo.p_dados, revisao: 1, autor_id: USUARIO, criado_em: new Date().toISOString(), atualizado_em: new Date().toISOString(), excluido_em: null });
-          if (ra.status === 'nao_iniciado') ra.status = 'em_preenchimento';
+            dados: corpo.p_dados, nucleo: corpo.p_nucleo ?? null, revisao: 1, autor_id: USUARIO, criado_em: new Date().toISOString(), atualizado_em: new Date().toISOString(), excluido_em: null });
+          if (ra.status !== 'em_preenchimento') ra.status = 'em_preenchimento';
           const reg = T.registros!.find((x) => x.id === corpo.p_id);
           const res = { situacao: 'ok', id: reg.id, revisao: reg.revisao, rdo_id: rdo, rdo_area_id: ra.id };
           est.ops.set(corpo.p_client_op, res);
@@ -177,8 +191,8 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
         case 'registrar_anexo':
           if (!T.anexos!.some((a) => a.id === corpo.p_id)) T.anexos!.push({ id: corpo.p_id, registro_id: corpo.p_registro, campo_chave: corpo.p_campo, storage_path: corpo.p_path, mime: corpo.p_mime, bytes: corpo.p_bytes, excluido_em: null });
           return route.fulfill({ status: 204 });
-        case 'enviar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); ra.status = 'pendente_validacao'; return route.fulfill({ status: 204 }); }
-        case 'aprovar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); ra.status = 'aprovado'; return route.fulfill({ status: 204 }); }
+        case 'enviar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); Object.assign(ra, { status: 'pendente_validacao', enviado_por: USUARIO, enviado_em: new Date().toISOString() }); return route.fulfill({ status: 204 }); }
+        case 'aprovar_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); Object.assign(ra, { status: 'aprovado', aprovado_por: USUARIO, aprovado_em: new Date().toISOString() }); return route.fulfill({ status: 204 }); }
         case 'consolidar_rdo': { const r = T.rdos!.find((x) => x.id === corpo.p_rdo); Object.assign(r, { status: 'consolidado', versao_atual: r.versao_atual + 1, parcial: Boolean(corpo.p_justificativa), justificativa: corpo.p_justificativa }); return json(route, r.versao_atual); }
         case 'publicar_formulario': {
           const f = T.formularios!.find((x) => x.id === corpo.p_formulario);
@@ -207,6 +221,31 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
         }
         case 'torres_lancadas': return json(route, T.producao!.filter((p) => p.obra_id === corpo.p_obra && !p.excluido_em && p.estrutura_id)
           .map((p) => ({ atividade_id: p.atividade_id, estrutura_id: p.estrutura_id })));
+        case 'excluir_registro': { const x = T.registros!.find((y) => y.id === corpo.p_id); if (x) x.excluido_em = new Date().toISOString(); return route.fulfill({ status: 204 }); }
+        case 'devolver_area': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); Object.assign(ra, { status: 'devolvido', motivo_devolucao: corpo.p_motivo }); return route.fulfill({ status: 204 }); }
+        case 'declarar_sem_ocorrencia': { const ra = T.rdo_areas!.find((x) => x.id === corpo.p_rdo_area); Object.assign(ra, { status: 'pendente_validacao', sem_ocorrencia: true, observacao: corpo.p_observacao }); return route.fulfill({ status: 204 }); }
+        case 'salvar_dia': {
+          const rid = abrirRdo(est, corpo.p_obra, corpo.p_data); const r = T.rdos!.find((x) => x.id === rid);
+          const d = corpo.p_dados as Record<string, unknown>;
+          if (Object.keys(d).some((k) => (r.dia_alteracoes[k] ?? 0) > corpo.p_base)) return json(route, { situacao: 'conflito', revisao: r.dia_revisao, dados: {} });
+          for (const [k, v] of Object.entries(d)) {
+            const [t, a, l] = k.split(':');
+            if (t === 'sem_ocorrencia') { if (v) r.sem_ocorrencias[a!] = { por: USUARIO, em: '' }; else delete r.sem_ocorrencias[a!]; }
+            else if (t === 'comentario') r.comentarios_blocos[a!] = { ...r.comentarios_blocos[a!], [l!]: v };
+            else r[k] = v;
+          }
+          r.dia_revisao += 1;
+          for (const k of Object.keys(d)) r.dia_alteracoes[k] = r.dia_revisao;
+          return json(route, { situacao: 'ok', revisao: r.dia_revisao, dados: {} });
+        }
+        case 'salvar_efetivo_rdo': {
+          const rid = abrirRdo(est, corpo.p_obra, corpo.p_data); const r = T.rdos!.find((x) => x.id === rid);
+          if (corpo.p_base !== null && corpo.p_base < r.efetivo_revisao) return json(route, { situacao: 'conflito', revisao: r.efetivo_revisao });
+          T.efetivo_dia!.filter((e) => e.obra_id === corpo.p_obra && e.data === corpo.p_data).forEach((e) => { e.excluido_em = 'x'; });
+          (corpo.p_linhas as any[]).forEach((l, i) => T.efetivo_dia!.push({ ...l, id: `ef-${T.efetivo_dia!.length + 1}`, obra_id: corpo.p_obra, data: corpo.p_data, autor_id: USUARIO, ordem: i + 1, excluido_em: null }));
+          r.efetivo_revisao += 1;
+          return json(route, { situacao: 'ok', revisao: r.efetivo_revisao });
+        }
         case 'salvar_condicoes': {
           const r = T.rdos!.find((x) => x.obra_id === corpo.p_obra && x.data === corpo.p_data);
           if (r && r.status !== 'em_preenchimento') return json(route, { code: '22023', message: 'O RDO deste dia já foi consolidado: peça a reabertura para alterar' }, 400);
@@ -231,15 +270,14 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
         }
         case 'excluir_producao': { const p = T.producao!.find((x) => x.id === corpo.p_id); if (p) p.excluido_em = new Date().toISOString(); return route.fulfill({ status: 204 }); }
         case 'indicadores_producao': {
+          const lanc = [...T.producao!.filter((p) => !p.excluido_em),
+            ...T.registros!.filter((x) => !x.excluido_em && x.nucleo?.situacao === 'concluida' && x.nucleo.atividade_id).map((x) => ({ atividade_id: x.nucleo.atividade_id, rdo_id: x.rdo_id, quantidade: x.nucleo.estrutura_id ? 1 : x.nucleo.quantidade_executada ?? 0 }))];
           const atividades = T.atividades!.map((a) => {
-            const lanc = T.producao!.filter((p) => p.atividade_id === a.id && !p.excluido_em);
-            const tot = lanc.reduce((s, p) => s + Number(p.quantidade), 0);
+            const tot = lanc.filter((p) => p.atividade_id === a.id).reduce((x, p) => x + Number(p.quantidade), 0);
             const meta = T.metas_producao!.find((m) => m.atividade_id === a.id);
-            return { ...a, inicio: null, termino: null, previsto: meta?.quantidade_prevista ?? (a.por_estrutura ? T.estruturas!.length : null), previsto_ate_data: null,
-              realizado_total: tot, realizado_periodo: tot, aprovado_total: 0 };
+            return { ...a, inicio: null, termino: null, previsto: meta?.quantidade_prevista ?? (a.por_estrutura ? T.estruturas!.length : null), previsto_ate_data: null, realizado_total: tot, realizado_periodo: tot, aprovado_total: 0 };
           });
-          const serie = T.producao!.filter((p) => !p.excluido_em).map((p) => ({ data: T.rdos!.find((r) => r.id === p.rdo_id)?.data, atividade_id: p.atividade_id, quantidade: Number(p.quantidade) }));
-          return json(route, { torres: T.estruturas!.length, atividades, serie });
+          return json(route, { torres: T.estruturas!.length, atividades, serie: lanc.map((p) => ({ data: T.rdos!.find((r) => r.id === p.rdo_id)?.data, atividade_id: p.atividade_id, quantidade: Number(p.quantidade) })) });
         }
         case 'importar_estruturas': {
           let ins = 0, upd = 0;
@@ -290,7 +328,7 @@ export async function simularSupabase(page: Page, perfil: Perfil, opcoes: { senh
         if ((req.headers()['accept'] ?? '').includes('vnd.pgrst.object')) return r[0] ? json(route, r[0]) : json(route, { message: 'nenhuma linha' }, 406);
         return json(route, r);
       }
-      if (metodo === 'PATCH') { filtrar(linhas, url.searchParams).forEach((l) => Object.assign(l, corpo)); return route.fulfill({ status: 204 }); }
+      if (metodo === 'PATCH') { const alvo = filtrar(linhas, url.searchParams); alvo.forEach((l) => Object.assign(l, corpo)); return url.searchParams.has('select') ? json(route, alvo) : route.fulfill({ status: 204 }); }
       if (metodo === 'POST') {
         const novos = (Array.isArray(corpo) ? corpo : [corpo]).map((x: any) => ({ id: `n${linhas.length + 1}`, ...x }));
         linhas.push(...novos);
@@ -306,7 +344,8 @@ export function abrirRdo(est: Estado, obra: string, data: string): string {
   const T = est.tabelas;
   let r = T.rdos!.find((x) => x.obra_id === obra && x.data === data);
   if (!r) {
-    r = { id: `rdo-${data}`, organizacao_id: ORG, obra_id: obra, data, numero: T.rdos!.length + 1, status: 'em_preenchimento', parcial: false, justificativa: null, versao_atual: 0, consolidado_em: null, fechado_em: null };
+    r = { id: `rdo-${data}`, organizacao_id: ORG, obra_id: obra, data, numero: T.rdos!.length + 1, status: 'em_preenchimento', parcial: false, justificativa: null, versao_atual: 0, consolidado_em: null, fechado_em: null,
+      dia_revisao: 0, dia_alteracoes: {}, efetivo_revisao: 0, sem_ocorrencias: {}, comentarios_blocos: {} };
     T.rdos!.push(r);
     for (const a of T.areas!) T.rdo_areas!.push({ id: `ra-${a.chave}-${data}`, rdo_id: r.id, obra_id: obra, area_id: a.id, status: 'nao_iniciado', sem_ocorrencia: false, observacao: null, motivo_devolucao: null, enviado_em: null, aprovado_em: null });
   }

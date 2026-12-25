@@ -1,4 +1,4 @@
-# Manual do administrador — RDO Integrado v1.0
+# Manual do administrador — RDO Integrado v2.0
 
 Tudo abaixo é feito pelo próprio app, no menu **Admin** (no computador, **Administração**), sem programação.
 
@@ -50,15 +50,20 @@ histórico, assinaturas), fotos por linha (1, 2 ou 3), até 4 campos de assinatu
 Sem modelo, o PDF sai completo.
 
 ## 6. Rotina diária
+1. **Início > Iniciar o RDO de hoje**. O número é dado no primeiro envio.
+2. Preencha os blocos em qualquer ordem. Não é preciso salvar: o botão Salvar só antecipa o envio.
+3. Em **Impedimentos e ocorrências**, registre o que houve ou marque "Não houve ocorrência".
+4. Em **Salvar e finalizar**, envie para validação. Áreas sem trabalho: "Não houve atividade" ou deixe em silêncio
+   (saem como "Não informado").
+5. Coordenação: aprovar ou devolver por área, consolidar e fechar no mesmo bloco.
+6. **Documentos e Relatórios**: visualizar, baixar ou compartilhar o Geral e o PDF de cada área.
 
-| Quem | O quê |
-| --- | --- |
-| Técnico | Abre o RDO do dia, preenche registros, lança produção, registra ocorrências, envia a área (funciona sem internet) |
-| Revisor / coordenador | Revisa, aprova ou devolve com motivo; designa responsáveis e prazos das ocorrências |
-| Gestor | Consolida o RDO Geral (com justificativa se houver área pendente), fecha, gera PDF e WhatsApp |
-| Responsável pela ocorrência | Inicia a tratativa e conclui com retorno, data real e foto |
-
-Editar um RDO fechado exige reabrir com motivo; a versão anterior fica guardada.
+## 6.1 Identidade visual, construtoras e blocos
+- **Administração > Identidade visual**: logomarca da organização e cadastro das construtoras (PNG, JPG ou WebP, até 2 MB).
+- **Projetos e obras > editar obra**: construtora, lista de atividades e dados do contrato, usados no cabeçalho do PDF.
+- **Projetos e obras > Blocos**: para obras com partes de tabela própria (linha e seccionamento).
+- **Atividades > Importar**: listas de linha de transmissão e de seccionamento no padrão de RDO de construtora.
+- **Modelos de relatório**: vale o da obra; sem ele, o da construtora; sem ele, o da organização.
 
 ## 7. Atualização do banco
 

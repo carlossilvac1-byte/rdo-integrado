@@ -51,7 +51,7 @@ function Rotulo({ id, rotulo, erro, ajuda, children }: { id: string; rotulo: str
   );
 }
 
-const campoBase = 'block w-full rounded-lg border-0 px-3 py-2.5 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-marinho';
+const campoBase = 'block w-full rounded-lg border-0 px-3 py-2.5 text-base sm:text-sm text-slate-900 ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-marinho';
 
 export function Campo({ rotulo, erro, ajuda, ...p }: InputHTMLAttributes<HTMLInputElement> & { rotulo: string; erro?: string; ajuda?: string }) {
   const id = useId();
@@ -117,16 +117,18 @@ export function Carregando({ texto }: { texto: string }) {
 /** Janela modal própria (confirm() nativo é bloqueado em PWA no iOS). */
 export function Modal({ aberto, titulo, aoFechar, children, rodape }: { aberto: boolean; titulo: string; aoFechar: () => void; children: ReactNode; rodape?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const fechar = useRef(aoFechar);
+  useEffect(() => { fechar.current = aoFechar; });
   useEffect(() => {
     if (!aberto) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && fechar.current();
     document.addEventListener('keydown', esc);
     ref.current?.querySelector<HTMLElement>('input,select,textarea,button')?.focus();
     return () => document.removeEventListener('keydown', esc);
-  }, [aberto, aoFechar]);
+  }, [aberto]);
   if (!aberto) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center" onClick={aoFechar}>
+    <div className="!m-0 fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center" onClick={aoFechar}>
       <div
         ref={ref}
         role="dialog"

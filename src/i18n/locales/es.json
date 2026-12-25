@@ -21,7 +21,8 @@
     "semConexaoCache": "Sin conexión y sin copia en el dispositivo. Conéctese para cargar.",
     "todas": "Todas",
     "todos": "Todos",
-    "editar": "Editar"
+    "editar": "Editar",
+    "fechar": "Cerrar"
   },
   "conexao": {
     "online": "En línea",
@@ -80,8 +81,10 @@
     "producao": "Producción",
     "curto": {
       "administracao": "Admin",
-      "configuracoes": "Ajustes"
-    }
+      "configuracoes": "Ajustes",
+      "documentos": "Informes"
+    },
+    "documentos": "Documentos e Informes"
   },
   "inicio": {
     "ola": "Hola, {{nome}}",
@@ -153,7 +156,9 @@
       "atividades": "Actividades y metas",
       "atividadesDesc": "Catálogo de producción y previsto por obra",
       "modelos": "Plantillas de informe",
-      "modelosDesc": "Qué entra en el PDF y en WhatsApp"
+      "modelosDesc": "Qué entra en el PDF y en WhatsApp",
+      "marca": "Identidad visual",
+      "marcaDesc": "Logotipos de la organización y las constructoras"
     },
     "obras": {
       "novoProjeto": "Nuevo proyecto",
@@ -331,7 +336,23 @@
     "abertosAntigos_one": "{{count}} RDO de días anteriores sigue abierto.",
     "abertosAntigos_other": "{{count}} RDO de días anteriores siguen abiertos.",
     "ocAbertas": "Ocurrencias abiertas",
-    "ocVencidas": "Ocurrencias vencidas"
+    "ocVencidas": "Ocurrencias vencidas",
+    "trintaDias": "RDO de los últimos 30 días",
+    "sit": {
+      "pendente": "En llenado",
+      "enviado": "Esperando validación",
+      "devolvido": "Devueltos",
+      "aprovado": "Aprobados"
+    },
+    "iniciarHoje": "Iniciar el RDO de hoy",
+    "continuarHoje": "Continuar el RDO de hoy",
+    "verHoje": "Ver el RDO de hoy",
+    "producao": "Producción diaria",
+    "verTudo": "Ver todo",
+    "semProducao": "Ninguna actividad concluida en los últimos 7 días.",
+    "hojeCurto": "Hoy",
+    "seteDias": "7 días",
+    "acumulado": "Acumulado"
   },
   "form": {
     "sim": "Sí",
@@ -355,7 +376,9 @@
       "textoLongo": "Texto demasiado largo"
     },
     "opcional": "opcional",
-    "selecione": "Seleccione"
+    "selecione": "Seleccione",
+    "tirarFoto": "Tomar foto",
+    "galeria": "Galería"
   },
   "rdo": {
     "titulo": "RDO",
@@ -530,12 +553,18 @@
     "secoes": "Secciones",
     "secao": {
       "quadro_areas": "Situación de las áreas",
-      "registros": "Registros de las áreas",
+      "registros": "Detalle de las actividades",
       "fotos": "Fotos",
       "producao": "Producción del día",
       "ocorrencias": "Ocurrencias del día",
-      "historico": "Historial de aprobaciones",
-      "assinaturas": "Campos de firma"
+      "historico": "Situación de validación",
+      "assinaturas": "Campos de firma",
+      "condicoes": "Condiciones del día",
+      "efetivo": "Personal",
+      "equipamentos": "Equipos",
+      "atividades": "Tabla de actividades ejecutadas",
+      "impedimentos": "Impedimentos de la construcción",
+      "comentarios": "Comentarios"
     },
     "subtitulo": "Subtítulo",
     "titulo": "Título del documento",
@@ -550,7 +579,24 @@
     "layoutExplica": "Usa los datos del contrato de la obra, el personal del día, el catálogo de actividades (ítem y grupo), los impedimentos de las torres y los comentarios del RDO.",
     "codigoDoc": "Código del documento",
     "revisaoDoc": "Revisión",
-    "assinaturaDica": "Nombre | Cargo"
+    "assinaturaDica": "Nombre | Cargo",
+    "logoConstrutora": "Mostrar también el logotipo de la constructora o de la organización a la derecha",
+    "catalogoCompleto": "Listar en el RDO General todos los ítems de la lista, aunque no se ejecuten en el día",
+    "campos": "Campos opcionales de la actividad",
+    "camposExplica": "Desmarque para quitarlo de la pantalla y de los PDF. Lo ya completado no se borra.",
+    "campo": {
+      "quantidade_planejada": "Cantidad planificada",
+      "frente": "Frente de trabajo",
+      "empresa": "Empresa",
+      "responsavel": "Responsable / encargado",
+      "descricao": "Descripción del servicio",
+      "efetivo": "Personal en la actividad",
+      "equipamentos": "Equipos usados",
+      "horas_trabalhadas": "Horas trabajadas",
+      "paralisacao": "Paralización parcial y horas paradas",
+      "observacoes": "Observaciones",
+      "especificos": "Campos específicos del área (no obligatorios)"
+    }
   },
   "oc": {
     "acao": {
@@ -586,7 +632,10 @@
       "responsavel_nome": "responsable externo",
       "prazo": "plazo",
       "retorno": "tratamiento",
-      "area_id": "área"
+      "area_id": "área",
+      "impedimento": "tipo de impedimento",
+      "torres_afetadas": "torres afectadas",
+      "frente": "frente"
     },
     "categoria": {
       "seguranca": "Seguridad",
@@ -613,7 +662,8 @@
       "dataConclusao": "Indique la fecha real de conclusión (entre la fecha de la ocurrencia y hoy).",
       "fotoConclusao": "Incluya al menos una foto de la conclusión.",
       "motivo": "Indique el motivo de la cancelación.",
-      "obraArea": "Elija la obra y el área."
+      "obraArea": "Elija la obra y el área.",
+      "impedimento": "Informe el tipo de impedimento."
     },
     "evento": {
       "criada": "Ocurrencia registrada",
@@ -673,7 +723,8 @@
     },
     "tipo": {
       "ocorrencia": "Ocurrencia",
-      "pendencia": "Pendiente"
+      "pendencia": "Pendiente",
+      "impedimento": "Impedimento"
     },
     "vencida": "Vencida"
   },
@@ -722,7 +773,14 @@
     "catalogoImportado_one": "{{count}} actividad agregada del catálogo de LT.",
     "catalogoImportado_other": "{{count}} actividades agregadas del catálogo de LT.",
     "codigo": "Ítem",
-    "grupo": "Grupo"
+    "grupo": "Grupo",
+    "catalogos": {
+      "lt": "Línea de transmisión (estándar de la app)",
+      "construtora_lt": "RDO de constructora - Línea de transmisión",
+      "construtora_secc": "RDO de constructora - Seccionamiento",
+      "proprias": "Actividades propias"
+    },
+    "importarExplica": "Trae la lista completa con ítem, grupo y unidad. Importar de nuevo no duplica."
   },
   "lista": {
     "titulo": "Importar Lista de Construcción (Excel)",
@@ -861,7 +919,18 @@
     "funcao": "Función",
     "descricao": "Descripción",
     "qtd": "Cant.",
-    "adicionar": "Agregar línea"
+    "adicionar": "Agregar línea",
+    "copiado": "{{n}} líneas copiadas del último día. Verifique las cantidades.",
+    "conflito": "Otra persona modificó el personal de este día mientras usted completaba.",
+    "repetida": "Hay líneas repetidas (misma empresa y función): solo se guardó la primera.",
+    "incompleta": "Las líneas sin empresa, función o cantidad solo se guardan cuando están completas.",
+    "menos": "Disminuir",
+    "mais": "Aumentar",
+    "adicionarCat": {
+      "indireta": "Agregar función indirecta",
+      "direta": "Agregar función directa",
+      "equipamento": "Agregar equipo"
+    }
   },
   "coment": {
     "titulo": "Comentarios del RDO",
@@ -929,5 +998,195 @@
     "emitidoPor": "Emisor",
     "observacao": "Observación",
     "chuvaMm": "Lluvia (mm)"
+  },
+  "dia": {
+    "sec": {
+      "dia": "Condiciones del día",
+      "efetivo": "Personal y equipos",
+      "atividades": "Actividades ejecutadas",
+      "ocorrencias": "Impedimentos e incidencias",
+      "comentarios": "Comentarios",
+      "finalizar": "Guardar y finalizar"
+    },
+    "naoInformado": "No informado",
+    "novo": "Nuevo",
+    "horario": "Horario de trabajo",
+    "conflito": "Otra persona cambió los mismos campos del día mientras usted completaba.",
+    "novaOcorrencia": "Registrar incidencia",
+    "registrarOcorrencia": "Registrar incidencia",
+    "salvarOcorrencia": "Guardar incidencia",
+    "motivoImpedimento": "Tipo de impedimento",
+    "torresAfetadas": "Cantidad de torres afectadas",
+    "situacao": "Situación",
+    "naoHouve": "No hubo incidencias",
+    "semOcorrencia": "Sin incidencias",
+    "nOcorrencias_one": "{{count}} incidencia",
+    "nOcorrencias_other": "{{count}} incidencias",
+    "alternarArea": "{{area}}: marcar o desmarcar que no hubo incidencias",
+    "observacoes": "Observaciones generales",
+    "comentariosQuem": "Los comentarios de la contratista y del cliente los completa la coordinación.",
+    "semObra": "Obra o fecha no encontrada. Vuelva a la lista de RDO.",
+    "salvoOffline": "Sin internet: guardado en el dispositivo",
+    "offline": "Sin internet",
+    "salvoEnviando": "Guardado en el dispositivo, enviando…",
+    "tudoSalvo": "Todo guardado y enviado",
+    "futuro": "No es posible completar un RDO de fecha futura.",
+    "fechado": "RDO consolidado o cerrado: solo consulta. Para modificar, solicite la reapertura.",
+    "resumoEfetivo": "{{pessoas}} personas · {{equipamentos}} equipos",
+    "nAtividades_one": "{{count}} actividad",
+    "nAtividades_other": "{{count}} actividades",
+    "nIncompletas_one": "{{count}} incompleta",
+    "nIncompletas_other": "{{count}} incompletas",
+    "parte": "{{n}} de {{total}} áreas informadas",
+    "preenchido": "Completado",
+    "opcional": "Opcional",
+    "resumoEnvio": "{{n}} de {{total}} áreas enviadas"
+  },
+  "atv": {
+    "adicionar": "Agregar actividad",
+    "nova": "Nueva actividad",
+    "editar": "Actividad",
+    "nenhuma": "Ninguna actividad registrada en este día.",
+    "area": "Área",
+    "bloco": "Bloque de la obra",
+    "atividade": "Actividad",
+    "buscarAtividade": "Escriba para buscar la actividad",
+    "digiteAtividade": "Escriba el nombre de la actividad.",
+    "torre": "Torre / estructura",
+    "buscarTorre": "Escriba el número de la torre",
+    "situacao": "Situación",
+    "sit": {
+      "concluida": "Concluida",
+      "em_andamento": "En curso",
+      "paralisada": "Paralizada"
+    },
+    "quantidade": "Cantidad ejecutada",
+    "planejada": "Cantidad planificada",
+    "unidade": "Unidad",
+    "motivo": "Motivo de la paralización",
+    "descricao": "Descripción del servicio",
+    "mais": "Más detalles (opcional)",
+    "horas": "Horas trabajadas",
+    "frente": "Frente de trabajo",
+    "empresa": "Empresa",
+    "responsavel": "Responsable / encargado",
+    "efetivo": "Personal en la actividad",
+    "equipamentos": "Equipos usados",
+    "houveParalisacao": "Hubo paralización durante la actividad",
+    "horasParadas": "Horas paralizadas",
+    "observacoes": "Observaciones",
+    "porTorreExplica": "Actividad contada por torre: vale 1 torre cuando la situación sea \"Concluida\".",
+    "concluir": "Concluir",
+    "concluirOutra": "Concluir y agregar otra",
+    "fecharIncompleta": "Cerrar de todos modos",
+    "incompleta": "Incompleta",
+    "excluir": "Eliminar actividad",
+    "duplicar": "Repetir en otra torre",
+    "semNome": "Actividad sin nombre",
+    "semGrupo": "Otras",
+    "registroAnterior": "Registro del formato anterior",
+    "semPermissao": "Puede consultar este RDO, pero no completarlo.",
+    "semFormulario": "Esta área no tiene el formulario de actividad publicado. Avise al administrador.",
+    "usarTexto": "Usar \"{{texto}}\"",
+    "nadaEncontrado": "Nada encontrado.",
+    "maisResultados": "{{n}} más: escriba para filtrar",
+    "limparEscolha": "Cambiar {{campo}}",
+    "falta": {
+      "titulo": "Falta informar:",
+      "salva": "Lo que se completó ya está guardado.",
+      "atividade": "actividad",
+      "situacao": "situación",
+      "torre": "torre",
+      "quantidade": "cantidad ejecutada",
+      "motivo": "motivo de la paralización",
+      "camposArea": "campos obligatorios del área"
+    }
+  },
+  "fin": {
+    "enviar": "Finalizar y enviar a validación",
+    "enviarQuais": "Se enviará: {{areas}}.",
+    "offline": "El envío a validación requiere internet. Lo completado sigue guardado en el dispositivo.",
+    "enviado": "Enviado a validación: {{areas}}.",
+    "corrija": "Complete los elementos siguientes y envíe de nuevo.",
+    "naoSubiu": "Todavía hay elementos de este dispositivo sin enviar. Revise la sincronización e intente de nuevo.",
+    "semAtividade": "No hubo actividad",
+    "semAtividadeDeclarada": "Sin actividad (declarado)",
+    "semAtividadeExplica": "¿Confirma que {{area}} no tuvo actividad en este día? La declaración queda registrada en el RDO.",
+    "semAtividadeOk": "Declaración registrada.",
+    "documentos": "PDF e informes",
+    "consolidarOk": "Todas las áreas con registros están aprobadas. {{n}} áreas no informaron nada y saldrán como \"No informado\"."
+  },
+  "doc": {
+    "titulo": "Documentos e Informes",
+    "visualizar": "Visualizar",
+    "baixar": "Descargar PDF",
+    "compartilhar": "Compartir",
+    "baixado": "Este dispositivo no comparte archivos por el navegador: el PDF se descargó.",
+    "geralExplica": "Todas las áreas del día en un solo documento, en el modelo configurado para la obra.",
+    "individuais": "PDF por área",
+    "individuaisExplica": "Cada PDF contiene solo los registros del área y no depende de la consolidación.",
+    "soMeus": "Solo mis registros",
+    "nadaNoDia": "Nada fue completado en esta fecha.",
+    "abrirRdo": "Abrir el RDO",
+    "previaFalhou": "No fue posible mostrar la vista previa en este dispositivo. El PDF está listo: use Descargar o Compartir.",
+    "anterior": "Página anterior",
+    "proxima": "Página siguiente",
+    "semBloco": "Sin bloque definido",
+    "nTorres_one": "{{count}} torre afectada",
+    "nTorres_other": "{{count}} torres afectadas",
+    "atividadesN": "Actividades",
+    "haOcorrencia": "Hay registro",
+    "semOcorrencia": "Ninguna incidencia (declarado)",
+    "condicoesDia": "Condiciones y observaciones del día",
+    "nenhumEquipamento": "Ningún equipo listado",
+    "prev": "Prev.",
+    "detalhe": "Detalle de las actividades",
+    "anexos": "Documentos adjuntos",
+    "anexosN_one": "{{count}} documento en PDF, disponible en el sistema",
+    "anexosN_other": "{{count}} documentos en PDF, disponibles en el sistema",
+    "validacao": "Situación de validación",
+    "enviadoPor": "Enviado por",
+    "aprovadoPor": "Aprobado por",
+    "aprovacao": "Aprobación"
+  },
+  "marca": {
+    "explica": "El logotipo enviado aquí aparece en la aplicación y en todos los PDF. Acepta PNG, JPG o WebP.",
+    "daOrganizacao": "Logotipo de la organización",
+    "daConstrutora": "Logotipo de la constructora",
+    "doModelo": "Logotipo propio de este modelo (opcional)",
+    "construtoras": "Constructoras",
+    "novaConstrutora": "Nueva constructora",
+    "editarConstrutora": "Editar constructora",
+    "semConstrutoras": "Ninguna constructora registrada. Regístrela y luego vincúlela a la obra en Proyectos y obras.",
+    "razaoSocial": "Razón social",
+    "nomeFantasia": "Nombre comercial",
+    "cnpjRepetido": "Ya existe una empresa con este CNPJ.",
+    "nenhuma": "Ningún logotipo",
+    "usarEsta": "Usar este logotipo",
+    "substituir": "Reemplazar",
+    "enviar": "Elegir imagen",
+    "formatos": "PNG, JPG o WebP, hasta 2 MB. Prefiera fondo blanco o transparente.",
+    "salva": "Logotipo guardado.",
+    "removida": "Logotipo eliminado.",
+    "semPermissao": "Su perfil no permite cambiar este logotipo.",
+    "erro": {
+      "logoGrande": "La imagen supera 2 MB.",
+      "logoInvalido": "Archivo no reconocido. Envíe PNG, JPG o WebP.",
+      "logoPequeno": "La imagen es demasiado pequeña para impresión."
+    }
+  },
+  "bloco": {
+    "titulo": "Bloques de la obra {{obra}}",
+    "explica": "Úselo cuando la obra tiene partes con tablas propias, como la línea y el seccionamiento. Sin bloques, el RDO sale con una sola tabla.",
+    "blocos": "Bloques",
+    "nome": "Nombre del bloque",
+    "exemplo": "Ej.: Línea principal",
+    "novo": "Agregar bloque",
+    "semNome": "Informe el nombre de todos los bloques.",
+    "catalogo": "Lista de actividades",
+    "catalogoObra": "La misma de la obra",
+    "todasAtividades": "Todas las actividades activas",
+    "construtora": "Constructora",
+    "naoDefinida": "No definida"
   }
 }

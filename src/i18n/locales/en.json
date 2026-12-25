@@ -21,7 +21,8 @@
     "semConexaoCache": "No connection and no copy on this device. Connect to load.",
     "todas": "All",
     "todos": "All",
-    "editar": "Edit"
+    "editar": "Edit",
+    "fechar": "Close"
   },
   "conexao": {
     "online": "Online",
@@ -80,8 +81,10 @@
     "producao": "Production",
     "curto": {
       "administracao": "Admin",
-      "configuracoes": "Settings"
-    }
+      "configuracoes": "Settings",
+      "documentos": "Reports"
+    },
+    "documentos": "Documents and Reports"
   },
   "inicio": {
     "ola": "Hello, {{nome}}",
@@ -153,7 +156,9 @@
       "atividades": "Activities and targets",
       "atividadesDesc": "Production catalog and planned per site",
       "modelos": "Report templates",
-      "modelosDesc": "What goes into the PDF and WhatsApp"
+      "modelosDesc": "What goes into the PDF and WhatsApp",
+      "marca": "Branding",
+      "marcaDesc": "Organization and contractor logos"
     },
     "obras": {
       "novoProjeto": "New project",
@@ -331,7 +336,23 @@
     "abertosAntigos_one": "{{count}} report from previous days is still open.",
     "abertosAntigos_other": "{{count}} reports from previous days are still open.",
     "ocAbertas": "Open issues",
-    "ocVencidas": "Overdue issues"
+    "ocVencidas": "Overdue issues",
+    "trintaDias": "Reports, last 30 days",
+    "sit": {
+      "pendente": "Being filled in",
+      "enviado": "Awaiting validation",
+      "devolvido": "Returned",
+      "aprovado": "Approved"
+    },
+    "iniciarHoje": "Start today's report",
+    "continuarHoje": "Continue today's report",
+    "verHoje": "View today's report",
+    "producao": "Daily production",
+    "verTudo": "See all",
+    "semProducao": "No completed activities in the last 7 days.",
+    "hojeCurto": "Today",
+    "seteDias": "7 days",
+    "acumulado": "To date"
   },
   "form": {
     "sim": "Yes",
@@ -355,7 +376,9 @@
       "textoLongo": "Text too long"
     },
     "opcional": "optional",
-    "selecione": "Select"
+    "selecione": "Select",
+    "tirarFoto": "Take photo",
+    "galeria": "Gallery"
   },
   "rdo": {
     "titulo": "Daily reports",
@@ -530,12 +553,18 @@
     "secoes": "Sections",
     "secao": {
       "quadro_areas": "Area status",
-      "registros": "Area records",
+      "registros": "Activity details",
       "fotos": "Photos",
       "producao": "Daily production",
       "ocorrencias": "Daily issues",
-      "historico": "Approval history",
-      "assinaturas": "Signature fields"
+      "historico": "Validation status",
+      "assinaturas": "Signature fields",
+      "condicoes": "Day conditions",
+      "efetivo": "Workforce",
+      "equipamentos": "Equipment",
+      "atividades": "Activities table",
+      "impedimentos": "Construction impediments",
+      "comentarios": "Comments"
     },
     "subtitulo": "Subtitle",
     "titulo": "Document title",
@@ -550,7 +579,24 @@
     "layoutExplica": "Uses the site contract data, daily workforce, activity catalog (item and group), tower constraints and report comments.",
     "codigoDoc": "Document code",
     "revisaoDoc": "Revision",
-    "assinaturaDica": "Name | Role"
+    "assinaturaDica": "Name | Role",
+    "logoConstrutora": "Also show the contractor or organization logo on the right",
+    "catalogoCompleto": "List every item of the activity list in the General Report, even if not performed",
+    "campos": "Optional activity fields",
+    "camposExplica": "Untick to remove from the form and the PDFs. Existing data is not deleted.",
+    "campo": {
+      "quantidade_planejada": "Planned quantity",
+      "frente": "Work front",
+      "empresa": "Company",
+      "responsavel": "Person in charge",
+      "descricao": "Work description",
+      "efetivo": "Workforce on activity",
+      "equipamentos": "Equipment used",
+      "horas_trabalhadas": "Hours worked",
+      "paralisacao": "Partial stoppage and hours stopped",
+      "observacoes": "Remarks",
+      "especificos": "Area-specific fields (not required)"
+    }
   },
   "oc": {
     "acao": {
@@ -586,7 +632,10 @@
       "responsavel_nome": "external owner",
       "prazo": "due date",
       "retorno": "resolution",
-      "area_id": "area"
+      "area_id": "area",
+      "impedimento": "impediment type",
+      "torres_afetadas": "towers affected",
+      "frente": "work front"
     },
     "categoria": {
       "seguranca": "Safety",
@@ -613,7 +662,8 @@
       "dataConclusao": "Enter the actual completion date (between the issue date and today).",
       "fotoConclusao": "Add at least one completion photo.",
       "motivo": "Enter the cancellation reason.",
-      "obraArea": "Choose the site and area."
+      "obraArea": "Choose the site and area.",
+      "impedimento": "Choose the impediment type."
     },
     "evento": {
       "criada": "Issue created",
@@ -673,7 +723,8 @@
     },
     "tipo": {
       "ocorrencia": "Issue",
-      "pendencia": "Pending item"
+      "pendencia": "Pending item",
+      "impedimento": "Impediment"
     },
     "vencida": "Overdue"
   },
@@ -722,7 +773,14 @@
     "catalogoImportado_one": "{{count}} activity added from the TL catalog.",
     "catalogoImportado_other": "{{count}} activities added from the TL catalog.",
     "codigo": "Item",
-    "grupo": "Group"
+    "grupo": "Group",
+    "catalogos": {
+      "lt": "Transmission line (app default)",
+      "construtora_lt": "Contractor report - Transmission line",
+      "construtora_secc": "Contractor report - Sectioning",
+      "proprias": "Own activities"
+    },
+    "importarExplica": "Brings the full list with item, group and unit. Importing again does not duplicate."
   },
   "lista": {
     "titulo": "Import Construction List (Excel)",
@@ -861,7 +919,18 @@
     "funcao": "Role",
     "descricao": "Description",
     "qtd": "Qty",
-    "adicionar": "Add line"
+    "adicionar": "Add line",
+    "copiado": "{{n}} lines copied from the last day. Check the quantities.",
+    "conflito": "Someone else changed this day's workforce while you were filling it in.",
+    "repetida": "There are repeated lines (same company and role): only the first was saved.",
+    "incompleta": "Lines without company, role or quantity are saved only when complete.",
+    "menos": "Decrease",
+    "mais": "Increase",
+    "adicionarCat": {
+      "indireta": "Add indirect role",
+      "direta": "Add direct role",
+      "equipamento": "Add equipment"
+    }
   },
   "coment": {
     "titulo": "Report comments",
@@ -929,5 +998,195 @@
     "emitidoPor": "Issued by",
     "observacao": "Notes",
     "chuvaMm": "Rain (mm)"
+  },
+  "dia": {
+    "sec": {
+      "dia": "Day conditions",
+      "efetivo": "Workforce and equipment",
+      "atividades": "Activities performed",
+      "ocorrencias": "Impediments and occurrences",
+      "comentarios": "Comments",
+      "finalizar": "Save and finish"
+    },
+    "naoInformado": "Not reported",
+    "novo": "New",
+    "horario": "Working hours",
+    "conflito": "Someone else changed the same day fields while you were filling them in.",
+    "novaOcorrencia": "Record occurrence",
+    "registrarOcorrencia": "Record occurrence",
+    "salvarOcorrencia": "Save occurrence",
+    "motivoImpedimento": "Impediment type",
+    "torresAfetadas": "Number of towers affected",
+    "situacao": "Status",
+    "naoHouve": "No occurrences",
+    "semOcorrencia": "No occurrences",
+    "nOcorrencias_one": "{{count}} occurrence",
+    "nOcorrencias_other": "{{count}} occurrences",
+    "alternarArea": "{{area}}: toggle no occurrences",
+    "observacoes": "General remarks",
+    "comentariosQuem": "Contractor and client comments are filled in by the coordination.",
+    "semObra": "Project or date not found. Go back to the report list.",
+    "salvoOffline": "Offline: saved on this device",
+    "offline": "Offline",
+    "salvoEnviando": "Saved on this device, sending…",
+    "tudoSalvo": "Everything saved and sent",
+    "futuro": "A report for a future date cannot be filled in.",
+    "fechado": "Report consolidated or closed: read only. Ask for it to be reopened to change it.",
+    "resumoEfetivo": "{{pessoas}} people · {{equipamentos}} equipment",
+    "nAtividades_one": "{{count}} activity",
+    "nAtividades_other": "{{count}} activities",
+    "nIncompletas_one": "{{count}} incomplete",
+    "nIncompletas_other": "{{count}} incomplete",
+    "parte": "{{n}} of {{total}} areas reported",
+    "preenchido": "Filled in",
+    "opcional": "Optional",
+    "resumoEnvio": "{{n}} of {{total}} areas sent"
+  },
+  "atv": {
+    "adicionar": "Add activity",
+    "nova": "New activity",
+    "editar": "Activity",
+    "nenhuma": "No activities recorded for this day.",
+    "area": "Area",
+    "bloco": "Project section",
+    "atividade": "Activity",
+    "buscarAtividade": "Type to search activities",
+    "digiteAtividade": "Type the activity name.",
+    "torre": "Tower / structure",
+    "buscarTorre": "Type the tower number",
+    "situacao": "Status",
+    "sit": {
+      "concluida": "Completed",
+      "em_andamento": "In progress",
+      "paralisada": "Stopped"
+    },
+    "quantidade": "Quantity performed",
+    "planejada": "Planned quantity",
+    "unidade": "Unit",
+    "motivo": "Reason for stoppage",
+    "descricao": "Work description",
+    "mais": "More details (optional)",
+    "horas": "Hours worked",
+    "frente": "Work front",
+    "empresa": "Company",
+    "responsavel": "Person in charge",
+    "efetivo": "Workforce on activity",
+    "equipamentos": "Equipment used",
+    "houveParalisacao": "There was a stoppage during the activity",
+    "horasParadas": "Hours stopped",
+    "observacoes": "Remarks",
+    "porTorreExplica": "Counted per tower: counts as 1 tower when the status is \"Completed\".",
+    "concluir": "Done",
+    "concluirOutra": "Done and add another",
+    "fecharIncompleta": "Close anyway",
+    "incompleta": "Incomplete",
+    "excluir": "Delete activity",
+    "duplicar": "Repeat on another tower",
+    "semNome": "Unnamed activity",
+    "semGrupo": "Other",
+    "registroAnterior": "Record in previous format",
+    "semPermissao": "You can view this report but not fill it in.",
+    "semFormulario": "This area has no published activity form. Tell the administrator.",
+    "usarTexto": "Use \"{{texto}}\"",
+    "nadaEncontrado": "Nothing found.",
+    "maisResultados": "{{n}} more: type to filter",
+    "limparEscolha": "Change {{campo}}",
+    "falta": {
+      "titulo": "Missing:",
+      "salva": "What was filled in is already saved.",
+      "atividade": "activity",
+      "situacao": "status",
+      "torre": "tower",
+      "quantidade": "quantity performed",
+      "motivo": "reason for stoppage",
+      "camposArea": "required area fields"
+    }
+  },
+  "fin": {
+    "enviar": "Finish and send for validation",
+    "enviarQuais": "Will be sent: {{areas}}.",
+    "offline": "Sending for validation needs internet. Your entries stay saved on this device.",
+    "enviado": "Sent for validation: {{areas}}.",
+    "corrija": "Complete the items below and send again.",
+    "naoSubiu": "Some items on this device have not been sent. Check sync and try again.",
+    "semAtividade": "No activity",
+    "semAtividadeDeclarada": "No activity (declared)",
+    "semAtividadeExplica": "Confirm that {{area}} had no activity on this day? The declaration is recorded in the report.",
+    "semAtividadeOk": "Declaration recorded.",
+    "documentos": "PDFs and reports",
+    "consolidarOk": "All areas with entries are approved. {{n}} areas reported nothing and will show as \"Not reported\"."
+  },
+  "doc": {
+    "titulo": "Documents and Reports",
+    "visualizar": "Preview",
+    "baixar": "Download PDF",
+    "compartilhar": "Share",
+    "baixado": "This device cannot share files from the browser: the PDF was downloaded.",
+    "geralExplica": "All areas of the day in one document, using the template set for the project.",
+    "individuais": "PDF by area",
+    "individuaisExplica": "Each PDF has only that area's records and does not depend on consolidation.",
+    "soMeus": "Only my entries",
+    "nadaNoDia": "Nothing was filled in for this date.",
+    "abrirRdo": "Open the report",
+    "previaFalhou": "The preview could not be shown on this device. The PDF is ready: use Download or Share.",
+    "anterior": "Previous page",
+    "proxima": "Next page",
+    "semBloco": "No section set",
+    "nTorres_one": "{{count}} tower affected",
+    "nTorres_other": "{{count}} towers affected",
+    "atividadesN": "Activities",
+    "haOcorrencia": "Recorded",
+    "semOcorrencia": "No occurrences (declared)",
+    "condicoesDia": "Day conditions and remarks",
+    "nenhumEquipamento": "No equipment listed",
+    "prev": "Plan.",
+    "detalhe": "Activity details",
+    "anexos": "Attached documents",
+    "anexosN_one": "{{count}} PDF document, available in the system",
+    "anexosN_other": "{{count}} PDF documents, available in the system",
+    "validacao": "Validation status",
+    "enviadoPor": "Sent by",
+    "aprovadoPor": "Approved by",
+    "aprovacao": "Approval"
+  },
+  "marca": {
+    "explica": "The logo uploaded here appears in the app and in every PDF. PNG, JPG or WebP.",
+    "daOrganizacao": "Organization logo",
+    "daConstrutora": "Contractor logo",
+    "doModelo": "Logo for this template only (optional)",
+    "construtoras": "Contractors",
+    "novaConstrutora": "New contractor",
+    "editarConstrutora": "Edit contractor",
+    "semConstrutoras": "No contractors yet. Add one, then link it to the project in Projects.",
+    "razaoSocial": "Legal name",
+    "nomeFantasia": "Trade name",
+    "cnpjRepetido": "A company with this CNPJ already exists.",
+    "nenhuma": "No logo",
+    "usarEsta": "Use this logo",
+    "substituir": "Replace",
+    "enviar": "Choose image",
+    "formatos": "PNG, JPG or WebP, up to 2 MB. White or transparent background works best.",
+    "salva": "Logo saved.",
+    "removida": "Logo removed.",
+    "semPermissao": "Your role cannot change this logo.",
+    "erro": {
+      "logoGrande": "The image is larger than 2 MB.",
+      "logoInvalido": "File not recognized. Use PNG, JPG or WebP.",
+      "logoPequeno": "The image is too small to print."
+    }
+  },
+  "bloco": {
+    "titulo": "Sections of project {{obra}}",
+    "explica": "Use when the project has parts with their own tables, such as the line and the sectioning. Without sections the report has a single table.",
+    "blocos": "Sections",
+    "nome": "Section name",
+    "exemplo": "E.g.: Main line",
+    "novo": "Add section",
+    "semNome": "Name every section.",
+    "catalogo": "Activity list",
+    "catalogoObra": "Same as the project",
+    "todasAtividades": "All active activities",
+    "construtora": "Contractor",
+    "naoDefinida": "Not set"
   }
 }

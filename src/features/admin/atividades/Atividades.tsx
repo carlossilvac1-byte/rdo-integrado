@@ -25,6 +25,8 @@ export default function Atividades() {
   const [ed, setEd] = useState<Edicao | null>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
+  const [importando, setImportando] = useState(false);
+  const [catalogo, setCatalogo] = useState('');
   const [obraEscolhida, setObra] = useState('');
   const [metasEd, setMetasEd] = useState<Record<string, MetaRascunho>>({});
   const obra = obraEscolhida || obras.data?.[0]?.id || '';
@@ -49,10 +51,11 @@ export default function Atividades() {
     setEd(null); await recarregar();
   }
 
-  async function importarCatalogo() {
+  async function importarCatalogo(qual: string) {
     setErro(''); setAviso('');
-    const r = await supabase.rpc('importar_catalogo_lt', { p_org: orgAtual });
+    const r = qual === 'lt' ? await supabase.rpc('importar_catalogo_lt', { p_org: orgAtual }) : await supabase.rpc('importar_catalogo', { p_org: orgAtual, p_catalogo: qual });
     if (r.error) return setErro(mensagemDeErro(r.error));
+    setImportando(false);
     setAviso(t('prod.catalogoImportado', { count: Number(r.data) }));
     await recarregar();
   }
@@ -82,7 +85,9 @@ export default function Atividades() {
     await recarregar();
   }
 
-  const lista = atividades.data ?? [];
+  const catalogos = [...new Set((atividades.data ?? []).map((a) => a.catalogo ?? ''))];
+  const lista = (atividades.data ?? []).filter((a) => !catalogo || (a.catalogo ?? '') === (catalogo === '-' ? '' : catalogo));
+  const nomeCatalogo = (c: string) => t(`prod.catalogos.${c || 'proprias'}`, { defaultValue: c });
   const nomeArea = (id?: string) => textoI18n(areas.data?.find((a) => a.id === id)?.nome_i18n, lng);
   return (
     <div className="space-y-4">
@@ -90,7 +95,7 @@ export default function Atividades() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-marinho">{t('admin.secoes.atividades')}</h1>
         <div className="flex flex-wrap gap-2">
-          <Botao variante="secundario" icone={<ListPlus className="h-4 w-4" />} onClick={() => void importarCatalogo()}>{t('prod.importarCatalogo')}</Botao>
+          <Botao variante="secundario" icone={<ListPlus className="h-4 w-4" />} onClick={() => { setErro(''); setImportando(true); }}>{t('prod.importarCatalogo')}</Botao>
           <Botao icone={<Plus className="h-4 w-4" />} onClick={() => { setErro(''); setEd({ nome_i18n: {}, area_id: areas.data?.[0]?.id, unidade: '', por_estrutura: false }); }}>{t('prod.novaAtividade')}</Botao>
         </div>
       </div>
@@ -98,6 +103,7 @@ export default function Atividades() {
       {erro && !ed && <Aviso tipo="erro">{erro}</Aviso>}
       {aviso && <Aviso tipo="sucesso">{aviso}</Aviso>}
       <Cartao titulo={t('prod.catalogo')}>
+        {catalogos.length > 1 && <div className="mb-3 max-w-sm"><Selecao rotulo={t('bloco.catalogo')} value={catalogo} onChange={(e) => setCatalogo(e.target.value)}><option value="">{t('app.todos')}</option>{catalogos.map((c) => <option key={c} value={c || '-'}>{nomeCatalogo(c)}</option>)}</Selecao></div>}
         <ul className="divide-y divide-slate-100">
           {lista.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -143,6 +149,11 @@ export default function Atividades() {
         </ul>
       </Cartao>
 
+      <Modal aberto={importando} titulo={t('prod.importarCatalogo')} aoFechar={() => setImportando(false)}>
+        <p className="text-sm text-slate-600">{t('prod.importarExplica')}</p>
+        {['construtora_lt', 'construtora_secc'].map((c) => <button key={c} type="button" className="min-h-12 w-full rounded-lg bg-fundo p-3 text-left font-medium text-marinho" onClick={() => void importarCatalogo(c)}>{nomeCatalogo(c)}</button>)}
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      </Modal>
       <Modal aberto={ed !== null} titulo={ed?.id ? t('prod.editarAtividade') : t('prod.novaAtividade')} aoFechar={() => setEd(null)}>
         <form onSubmit={salvar} className="space-y-3">
           <Campo rotulo={`${t('admin.nome')} (PT)`} required value={ed?.nome_i18n['pt-BR'] ?? ''} onChange={(e) => setEd((x) => x && { ...x, nome_i18n: { ...x.nome_i18n, 'pt-BR': e.target.value } })} />

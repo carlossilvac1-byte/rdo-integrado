@@ -1,16 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, ArrowLeft, Pencil, Plus, TowerControl } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Layers3, Pencil, Plus, TowerControl } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Aviso, Botao, Campo, Cartao, Modal, Selecao, Selo } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
+import { obterEmpresas } from '@/lib/dados';
+import { useAtividades } from '@/features/rdo/hooks';
+import { Blocos } from './Blocos';
 import { mensagemDeErro } from '@/lib/erros';
 import { supabase } from '@/lib/supabase';
 
 interface Projeto { id: string; codigo: string; nome: string; tensao_kv: number | null; status: string }
 interface ObraAdm { id: string; projeto_id: string; codigo: string; nome: string; tensao_kv: number | null; inicio_previsto: string | null; termino_previsto: string | null; status: string;
-  contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; horario_trabalho?: string | null }
+  contrato?: string | null; cliente?: string | null; data_ordem_servico?: string | null; horario_trabalho?: string | null; construtora_id?: string | null; catalogo?: string | null }
 type Edicao = { tipo: 'projeto'; item?: Projeto } | { tipo: 'obra'; item?: ObraAdm; projeto?: string } | null;
 
 export default function Obras() {
@@ -20,6 +23,10 @@ export default function Obras() {
   const [edicao, setEdicao] = useState<Edicao>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [erro, setErro] = useState('');
+  const [blocos, setBlocos] = useState<ObraAdm | null>(null);
+  const empresas = useQuery({ queryKey: ['empresas', orgAtual], queryFn: () => obterEmpresas(orgAtual!), enabled: Boolean(orgAtual) });
+  const atividades = useAtividades();
+  const catalogos = [...new Set((atividades.data ?? []).map((a) => a.catalogo).filter((c): c is string => Boolean(c)))].map((c) => ({ valor: c, texto: t(`prod.catalogos.${c}`, { defaultValue: c }) }));
   const [ocupado, setOcupado] = useState(false);
 
   const dados = useQuery({
@@ -27,7 +34,7 @@ export default function Obras() {
     queryFn: async () => {
       const [p, o] = await Promise.all([
         supabase.from('projetos').select('id,codigo,nome,tensao_kv,status').eq('organizacao_id', orgAtual!).is('excluido_em', null).order('codigo'),
-        supabase.from('obras').select('id,projeto_id,codigo,nome,tensao_kv,inicio_previsto,termino_previsto,status,contrato,cliente,data_ordem_servico,horario_trabalho').eq('organizacao_id', orgAtual!).is('excluido_em', null).order('codigo'),
+        supabase.from('obras').select('id,projeto_id,codigo,nome,tensao_kv,inicio_previsto,termino_previsto,status,contrato,cliente,data_ordem_servico,horario_trabalho,construtora_id,catalogo').eq('organizacao_id', orgAtual!).is('excluido_em', null).order('codigo'),
       ]);
       if (p.error) throw p.error; if (o.error) throw o.error;
       return { projetos: p.data as Projeto[], obras: o.data as ObraAdm[] };
@@ -41,7 +48,7 @@ export default function Obras() {
       projeto_id: e.item?.projeto_id ?? e.projeto ?? dados.data?.projetos[0]?.id ?? '', codigo: e.item?.codigo ?? '', nome: e.item?.nome ?? '',
       tensao_kv: e.item?.tensao_kv?.toString() ?? '', inicio_previsto: e.item?.inicio_previsto ?? '', termino_previsto: e.item?.termino_previsto ?? '',
       contrato: e.item?.contrato ?? '', cliente: e.item?.cliente ?? '', data_ordem_servico: e.item?.data_ordem_servico ?? '',
-      horario_trabalho: e.item?.horario_trabalho ?? '',
+      horario_trabalho: e.item?.horario_trabalho ?? '', construtora_id: e.item?.construtora_id ?? '', catalogo: e.item?.catalogo ?? '',
     });
   }
 
@@ -56,7 +63,8 @@ export default function Obras() {
       : { projeto_id: form.projeto_id, codigo: form.codigo!.trim(), nome: form.nome!.trim(), tensao_kv: tensao,
           inicio_previsto: form.inicio_previsto || null, termino_previsto: form.termino_previsto || null,
           contrato: form.contrato?.trim() || null, cliente: form.cliente?.trim() || null,
-          data_ordem_servico: form.data_ordem_servico || null, horario_trabalho: form.horario_trabalho?.trim() || null };
+          data_ordem_servico: form.data_ordem_servico || null, horario_trabalho: form.horario_trabalho?.trim() || null,
+          construtora_id: form.construtora_id || null, catalogo: form.catalogo || null };
     const r = edicao.item
       ? await supabase.from(tabela).update(valores).eq('id', edicao.item.id)
       : await supabase.from(tabela).insert({ ...valores, organizacao_id: orgAtual });
@@ -103,6 +111,7 @@ export default function Obras() {
                   <Link to={`/admin/obras/${o.id}/torres`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-marinho hover:bg-marinho-50">
                     <TowerControl className="h-4 w-4" aria-hidden /> {t('admin.obras.torres')}
                   </Link>
+                  <Botao variante="fantasma" icone={<Layers3 className="h-4 w-4" />} onClick={() => setBlocos(o)}>{t('bloco.blocos')}</Botao>
                   <Botao variante="fantasma" aria-label={t('admin.editar')} icone={<Pencil className="h-4 w-4" />} onClick={() => abrir({ tipo: 'obra', item: o })} />
                   <Botao variante="fantasma" aria-label={o.status === 'ativa' ? t('admin.obras.arquivar') : t('admin.obras.reativar')}
                     icone={o.status === 'ativa' ? <Archive className="h-4 w-4" /> : <ArchiveRestore className="h-4 w-4" />} onClick={() => void alternarObra(o)} />
@@ -113,6 +122,7 @@ export default function Obras() {
         </Cartao>
       ))}
 
+      {blocos && orgAtual && <Blocos org={orgAtual} obra={blocos} catalogos={catalogos} aoFechar={() => setBlocos(null)} />}
       <Modal aberto={edicao !== null} aoFechar={() => setEdicao(null)}
         titulo={edicao?.tipo === 'projeto' ? t('admin.obras.projeto') : t('admin.obras.obra')}>
         <form onSubmit={salvar} className="space-y-3">
@@ -130,6 +140,14 @@ export default function Obras() {
           </div>}
           {edicao?.tipo === 'obra' && <>
             <p className="pt-1 text-xs font-semibold uppercase text-slate-500">{t('admin.obras.dadosContrato')}</p>
+            <Selecao rotulo={t('bloco.construtora')} value={form.construtora_id ?? ''} onChange={set('construtora_id')}>
+              <option value="">{t('bloco.naoDefinida')}</option>
+              {(empresas.data ?? []).filter((x) => x.tipo === 'construtora' && (x.ativa || x.id === form.construtora_id)).map((x) => <option key={x.id} value={x.id}>{x.nome_fantasia || x.razao_social}</option>)}
+            </Selecao>
+            <Selecao rotulo={t('bloco.catalogo')} value={form.catalogo ?? ''} onChange={set('catalogo')}>
+              <option value="">{t('bloco.todasAtividades')}</option>
+              {catalogos.map((c) => <option key={c.valor} value={c.valor}>{c.texto}</option>)}
+            </Selecao>
             <Campo rotulo={t('admin.obras.contrato')} maxLength={120} value={form.contrato ?? ''} onChange={set('contrato')} />
             <Campo rotulo={t('admin.obras.cliente')} maxLength={120} value={form.cliente ?? ''} onChange={set('cliente')} />
             <div className="grid grid-cols-2 gap-3">

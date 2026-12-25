@@ -1,5 +1,25 @@
 # Histórico de versões
 
+## 2.0.0 — Tela única do RDO, documentos por área e logomarcas (25/12/2026)
+- **Tela única** por obra e data, em seis blocos que abrem e fecham: condições do dia; efetivo e equipamentos;
+  atividades executadas; impedimentos e ocorrências; comentários; salvar e finalizar. Tudo é salvo sozinho no
+  aparelho e enviado em seguida; a barra no topo mostra se está salvo, enviando ou sem internet.
+- **Atividades** ilimitadas no dia: área, bloco, atividade (busca), torre (busca), situação, quantidade, descrição,
+  fotos (câmera ou várias da galeria), documentos e detalhes opcionais. "Concluir e adicionar outra" e "Repetir em
+  outra torre". A atividade por torre conta uma vez, quando concluída.
+- **Efetivo único por RDO** e **condições únicas por RDO**, com aviso quando outra pessoa mudou os mesmos dados.
+- **Ocorrências**: tipo Impedimento (motivo e quantidade de torres), registro dentro do RDO e declaração explícita
+  "Não houve ocorrência" por área. Área em silêncio aparece como **"Não informado"**, nunca como "sem ocorrência".
+- **Documentos e Relatórios**: PDF Geral e PDF de cada área, com prévia, download e compartilhamento. O PDF da área
+  não depende da consolidação e sai sem internet.
+- **Logomarcas** da organização, das construtoras e por modelo, com validação e prévia; aparecem no app e nos PDFs.
+- **Modelos** por organização, construtora ou obra: seções, campos opcionais da atividade, lista completa de itens.
+- **Blocos da obra** (ex.: linha e seccionamento), cada um com lista de atividades e comentários próprios; catálogos
+  de atividades no padrão de RDO de construtora.
+- **Início** com RDOs em preenchimento, aguardando validação, devolvidos e aprovados, ocorrências e produção diária.
+- Os formulários anteriores ficam desativados (podem ser reativados); registros antigos continuam consultáveis.
+- Banco: migration 20261225000100; script `atualizar-v2.0.sql`.
+
 ## 1.5.0 — Dia sempre aberto e PDFs com padrão de documento de obra (24/12/2026)
 - **Área não trava mais**: enquanto o RDO do dia estiver em preenchimento, qualquer área aceita novos registros
   (outra torre, outra frente, outro fiscal), mesmo já enviada ou aprovada. O novo lançamento (ou foto) devolve a

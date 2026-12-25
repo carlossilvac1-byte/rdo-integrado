@@ -3,6 +3,15 @@ import type { Dados } from '@/lib/esquema';
 
 export type StatusLocal = 'pendente' | 'sincronizado' | 'erro' | 'conflito';
 
+/** Dados comuns de toda atividade do RDO (v2.0). Espelha privado.validar_nucleo. */
+export interface Nucleo {
+  atividade_id?: string; atividade_texto?: string; trecho_id?: string; estrutura_id?: string; frente?: string;
+  empresa?: string; responsavel?: string; situacao?: 'concluida' | 'em_andamento' | 'paralisada';
+  quantidade_planejada?: number; quantidade_executada?: number; unidade?: string; descricao?: string;
+  efetivo?: number; equipamentos?: string; horas_trabalhadas?: number;
+  houve_paralisacao?: boolean; motivo_paralisacao?: string; horas_paralisadas?: number; observacoes?: string;
+}
+
 export interface RegistroLocal {
   id: string;
   org: string;
@@ -11,12 +20,14 @@ export interface RegistroLocal {
   area_id: string;
   formulario_versao_id: string;
   dados: Dados;
+  nucleo?: Nucleo;        // ausente = registro no formato anterior
   revisao: number;        // última revisão conhecida do servidor (0 = nunca enviado)
   status: StatusLocal;
   op_id?: string;         // chave de idempotência do envio em andamento
+  op_em?: number;         // atualizado_em do conteúdo enviado com o op_id
   erro?: string;
   excluir?: boolean;
-  servidor?: { revisao: number; dados: Dados };  // versão do servidor em caso de conflito
+  servidor?: { revisao: number; dados: Dados; nucleo?: Nucleo };  // versão do servidor em caso de conflito
   criado_em: number;
   atualizado_em: number;
 }
@@ -60,7 +71,10 @@ export interface ProducaoLocal {
 }
 
 export interface OcorrenciaDados {
-  tipo: 'ocorrencia' | 'pendencia';
+  tipo: 'ocorrencia' | 'pendencia' | 'impedimento';
+  impedimento?: string | null;
+  torres_afetadas?: number | null;
+  frente?: string | null;
   categoria: string;
   gravidade: 'baixa' | 'media' | 'alta' | 'critica';
   titulo: string;
@@ -103,7 +117,22 @@ export interface CondicoesDados {
   observacao: string;
 }
 
-/** Efetivo do dia (mão de obra e equipamentos) informado por esta pessoa. Chave: obra|data. */
+/** Campos do RDO alterados neste aparelho (condições, observações, comentários, declarações). Chave: obra|data. */
+export interface DiaLocal {
+  id: string;
+  org: string;
+  obra_id: string;
+  data: string;
+  campos: Record<string, unknown>;   // só o que mudou aqui
+  base: number;                      // revisão do servidor conhecida
+  status: StatusLocal;
+  op_id?: string;
+  erro?: string;
+  servidor?: { revisao: number; dados: Record<string, unknown> };
+  atualizado_em: number;
+}
+
+/** Efetivo do dia (mão de obra e equipamentos): lista única do RDO. Chave: obra|data. */
 export interface LinhaEfetivo { categoria: 'direta' | 'indireta' | 'equipamento'; empresa: string; descricao: string; quantidade: number }
 export interface EfetivoLocal {
   id: string;            // `${obra}|${data}`
@@ -111,6 +140,9 @@ export interface EfetivoLocal {
   obra_id: string;
   data: string;
   linhas: LinhaEfetivo[];
+  base?: number | null;   // revisão do servidor conhecida ao editar (v2.0)
+  op_id?: string;
+  revisao?: number;       // revisão gravada após o envio
   status: StatusLocal;
   erro?: string;
   atualizado_em: number;
@@ -137,6 +169,7 @@ class BancoLocal extends Dexie {
   ocorrencias!: Table<OcorrenciaLocal, string>;
   condicoes!: Table<CondicoesLocal, string>;
   efetivo!: Table<EfetivoLocal, string>;
+  dia!: Table<DiaLocal, string>;
 
   constructor() {
     super('rdo-integrado');
@@ -158,6 +191,19 @@ class BancoLocal extends Dexie {
     // v1.4: efetivo do dia (mão de obra e equipamentos)
     this.version(4).stores({
       efetivo: 'id, status, obra_id, org',
+    });
+    // v2.0: condições e comentários do RDO num registro só; o que estava pendente por área é aproveitado
+    this.version(5).stores({ dia: 'id, status, org' }).upgrade(async (tx) => {
+      const antigas = (await tx.table('condicoes').toArray()) as CondicoesLocal[];
+      for (const c of antigas.filter((x) => x.status !== 'sincronizado')) {
+        const id = `${c.obra_id}|${c.data}`;
+        const atual = (await tx.table('dia').get(id)) as DiaLocal | undefined;
+        const d = c.dados;
+        const campos = Object.fromEntries(Object.entries({ clima_manha: d.clima_manha, clima_tarde: d.clima_tarde, condicao: d.condicao,
+          pluviometria_mm: d.pluviometria_mm, observacoes_gerais: d.observacao }).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+        await tx.table('dia').put({ id, org: c.org, obra_id: c.obra_id, data: c.data, campos: { ...atual?.campos, ...campos }, base: 0, status: 'pendente', atualizado_em: Date.now() });
+        await tx.table('condicoes').delete(c.id);
+      }
     });
   }
 }

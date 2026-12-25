@@ -16,7 +16,7 @@ export interface AnexoOc { id: string; ocorrencia_id: string; fase: string; stor
 export interface EventoOc { id: number; tipo: string; de: string | null; para: string | null; texto: string | null; ator_id: string | null; em: string }
 export interface Pessoa { id: string; nome: string }
 
-const CAMPOS = 'id,organizacao_id,obra_id,area_id,rdo_id,estrutura_id,tipo,categoria,gravidade,titulo,descricao,data_ocorrencia,responsavel_id,responsavel_nome,prazo,status,retorno,concluida_em,motivo_cancelamento,revisao,autor_id,criado_em,atualizado_em';
+const CAMPOS = 'impedimento,torres_afetadas,frente,id,organizacao_id,obra_id,area_id,rdo_id,estrutura_id,tipo,categoria,gravidade,titulo,descricao,data_ocorrencia,responsavel_id,responsavel_nome,prazo,status,retorno,concluida_em,motivo_cancelamento,revisao,autor_id,criado_em,atualizado_em';
 
 export const listarOcorrencias = (org: string) => redeOuCache<OcorrenciaServidor[]>(`ocorrencias:${org}`, async () =>
   ok(await supabase.from('ocorrencias').select(CAMPOS).eq('organizacao_id', org).is('excluido_em', null)
@@ -91,13 +91,15 @@ export function csvOcorrencias(lista: Ocorrencia[], col: (o: Ocorrencia) => (str
 
 export function novaOcorrencia(hoje: string): OcorrenciaDados {
   return { tipo: 'ocorrencia', categoria: 'outra', gravidade: 'media', titulo: '', descricao: null, data_ocorrencia: hoje, estrutura_id: null,
-    responsavel_id: null, responsavel_nome: null, prazo: null, status: 'aberta', retorno: null, concluida_em: null, motivo_cancelamento: null };
+    responsavel_id: null, responsavel_nome: null, prazo: null, status: 'aberta', retorno: null, concluida_em: null, motivo_cancelamento: null,
+    impedimento: null, torres_afetadas: null, frente: null };
 }
 
 /** Conferência no aparelho antes de gravar (o servidor confere de novo). Devolve chaves i18n de erro. */
 export function validarOcorrencia(d: OcorrenciaDados, hoje: string, fotosConclusao: number): string[] {
   const e: string[] = [];
   if (d.titulo.trim().length < 3) e.push('oc.erro.titulo');
+  if (d.tipo === 'impedimento' && !d.impedimento) e.push('oc.erro.impedimento');
   if (d.data_ocorrencia > hoje) e.push('oc.erro.dataFutura');
   if (d.prazo && d.prazo < d.data_ocorrencia) e.push('oc.erro.prazo');
   if (d.status === 'concluida') {

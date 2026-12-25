@@ -3,55 +3,16 @@
  * fluxo duplo (revisão + aprovação), indicadores de produção e modelos de relatório.
  */
 import { expect, test } from '@playwright/test';
-import { AREA_ENG, ATIV_CABOS, OBRA, ORG, TORRE, abrirRdo, dataHoje, entrarLogado as entrar, simularSupabase } from './supabase-simulado';
+import { AREA_ENG, ATIV_CABOS, OBRA, ORG, abrirRdo, dataHoje, entrarLogado as entrar, simularSupabase } from './supabase-simulado';
 
 const FOTO = 'tests/fixtures/foto-paisagem.jpg';
 
-test.describe('produção do dia', () => {
-  test('técnico lança produção sem internet; sobe ao voltar; torre lançada fica bloqueada', async ({ page, context }) => {
-    const chamadas = await simularSupabase(page, 'tecnico');
-    await entrar(page);
-    await page.waitForResponse((r) => r.url().includes('/rest/v1/atividades'));
-    await page.goto(`/#/rdo/${OBRA}/${dataHoje()}/area/${AREA_ENG}`);
-    await expect(page.getByRole('heading', { name: 'Produção do dia' })).toBeVisible();
-
-    await context.setOffline(true);
-    await expect(page.getByTestId('indicador-conexao')).toHaveAttribute('data-estado', 'offline');
-    await page.getByRole('button', { name: 'Lançar produção' }).click();
-    await page.getByLabel('Atividade').selectOption({ label: 'Escavação de fundações (torre)' });
-    await page.getByLabel('Torre', { exact: true }).selectOption({ label: 'T-001' });
-    await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
-    await expect(page.getByTestId('lista-producao')).toContainText('Torre T-001');
-    await expect(page.getByTestId('lista-producao').getByText('Na fila')).toBeVisible();
-    expect(chamadas.filter((c) => c.rota.endsWith('salvar_producao'))).toHaveLength(0);
-
-    await context.setOffline(false);
-    await expect(page.getByTestId('indicador-conexao')).toHaveAttribute('data-estado', 'sincronizado', { timeout: 15000 });
-    const envios = chamadas.filter((c) => c.rota.endsWith('salvar_producao'));
-    expect(envios).toHaveLength(1);
-    expect(envios[0]!.corpo).toMatchObject({ p_obra: OBRA, p_estrutura: TORRE, p_quantidade: 1 });
-    await expect(page.getByTestId('lista-producao').getByText('Na fila')).toHaveCount(0);
-
-    // A mesma torre não pode ser lançada de novo na mesma atividade
-    await page.getByRole('button', { name: 'Lançar produção' }).click();
-    await page.getByLabel('Atividade').selectOption({ label: 'Escavação de fundações (torre)' });
-    await expect(page.getByLabel('Torre', { exact: true }).locator('option', { hasText: 'T-001' })).toBeDisabled();
-    await page.getByLabel('Atividade').selectOption({ label: 'Lançamento de cabos (km)' });
-    await page.getByLabel('Quantidade (km)').fill('2,5');
-    await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
-    await expect(page.getByTestId('lista-producao')).toContainText('2,5 km');
-    // Com produção lançada a área pode ser enviada (não há "sem ocorrência")
-    await expect(page.getByRole('button', { name: 'Declarar sem ocorrência' })).toHaveCount(0);
-  });
-});
-
 test.describe('ocorrências e pendências', () => {
-  test('registra pela área, trata e só conclui com foto da conclusão', async ({ page }) => {
+  test('registra, trata e só conclui com foto da conclusão', async ({ page }) => {
     const chamadas = await simularSupabase(page, 'tecnico');
     await entrar(page);
     await page.waitForResponse((r) => r.url().includes('/rest/v1/estruturas'));
-    await page.goto(`/#/rdo/${OBRA}/${dataHoje()}/area/${AREA_ENG}`);
-    await page.getByRole('button', { name: 'Registrar ocorrência' }).click();
+    await page.goto(`/#/ocorrencias/nova?obra=${OBRA}&area=${AREA_ENG}&data=${dataHoje()}`);
     await expect(page.getByRole('heading', { name: 'Nova ocorrência' })).toBeVisible();
     await page.getByLabel('Tipo').selectOption('pendencia');
     await page.getByLabel('Categoria').selectOption('material');
@@ -109,10 +70,11 @@ test.describe('fluxos, indicadores e modelos', () => {
     const rdo = abrirRdo(chamadas.estado, OBRA, dataHoje());
     chamadas.estado.tabelas.rdo_areas!.find((x) => x.rdo_id === rdo && x.area_id === AREA_ENG).status = 'pendente_validacao';
     await page.goto(`/#/rdo/${OBRA}/${dataHoje()}/area/${AREA_ENG}`);
-    await expect(page.getByTestId('modo-fluxo')).toContainText('Revisão + aprovação');
+    await expect(page).toHaveURL(/\?area=/);                       // endereço antigo leva à tela única
+    await page.getByRole('button', { name: /Salvar e finalizar/ }).click();
+    await expect(page.getByRole('button', { name: 'Revisar' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Revisar' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
     await expect(page.getByText('Revisada').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Aprovar' })).toBeVisible();
   });
@@ -143,7 +105,7 @@ test.describe('fluxos, indicadores e modelos', () => {
     await d.getByLabel('Nome').fill('RDO Fiscalização');
     await d.getByLabel('Título do documento (opcional)').fill('Relatório Diário de Obra - Fiscalização');
     await d.getByLabel('Engenharia').check();
-    await d.getByLabel('Histórico de aprovações').uncheck();
+    await d.getByLabel('Situação de validação').uncheck();
     await d.getByLabel('Campos de assinatura').check();
     await d.getByLabel('Fotos por linha').selectOption('3');
     await d.getByLabel('Assinatura 1').fill('Fiscal EDP');
@@ -153,7 +115,7 @@ test.describe('fluxos, indicadores e modelos', () => {
     const post = chamadas.find((c) => c.metodo === 'POST' && c.rota.endsWith('/modelos_relatorio'))!;
     expect(post.corpo).toMatchObject({ organizacao_id: ORG, nome: 'RDO Fiscalização', padrao: true, obra_id: null,
       config: { titulo: 'Relatório Diário de Obra - Fiscalização', areas: ['engenharia'], fotos_por_linha: 3, assinaturas: ['Fiscal EDP', 'Construtora'],
-        secoes: { historico: false, assinaturas: true, producao: true } } });
+        secoes: { historico: false, assinaturas: true, atividades: true } } });
   });
 });
 

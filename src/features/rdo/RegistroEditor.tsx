@@ -65,7 +65,7 @@ export default function RegistroEditor() {
   for (const a of anexosServidor) (arquivos[a.campo_chave] ??= []).push({ id: a.id, mime: a.mime, url: urls.data?.[a.storage_path] });
   for (const f of minhasFotos) (arquivos[f.campo] ??= []).push({ id: f.id, mime: f.mime, bytes: f.bytes, pendente: true });
   const contagem = Object.fromEntries(Object.entries(arquivos).map(([k, v]) => [k, v.length]));
-  const voltar = `/rdo/${obra}/${data}/area/${area}`;
+  const voltar = `/rdo/${obra}/${data}`;
   const formNome = textoI18n((formularios.data ?? []).find((f) => f.versao?.id === versaoId || f.id === qs.get('f'))?.nome_i18n, i18n.language);
 
   async function gravarLocal(extra: Partial<Parameters<typeof bancoLocal.registros.put>[0]> = {}) {
@@ -73,7 +73,7 @@ export default function RegistroEditor() {
     await bancoLocal.registros.put({
       id, org: orgAtual!, obra_id: obra, data, area_id: area, formulario_versao_id: versaoId!,
       dados: limparOcultos(esquema, dados!), revisao: local?.revisao ?? doServidor?.revisao ?? 0,
-      status: 'pendente', criado_em: local?.criado_em ?? agora, atualizado_em: agora, ...extra,
+      status: 'pendente', ...(local?.nucleo ? { nucleo: local.nucleo } : {}), op_id: local?.op_id, op_em: local?.op_em, criado_em: local?.criado_em ?? agora, atualizado_em: agora, ...extra,
     });
   }
 
