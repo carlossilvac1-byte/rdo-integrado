@@ -59,3 +59,14 @@ Concluir exige tratativa, data real (entre a data da ocorrência e hoje) e ao me
 | Revisão + aprovação | `registro.preencher` | `registro.revisar` | `registro.aprovar`, por pessoa diferente de quem revisou |
 
 Configuração: `admin.fluxos`. Atividades e metas: `admin.atividades`. Modelos de relatório: `admin.relatorios`.
+
+## Tela única do RDO (v2.0)
+| Ação | Quem |
+|---|---|
+| Condições, observações e efetivo do dia | quem preenche qualquer área da obra |
+| Atividades e declaração "não houve ocorrência" | quem preenche aquela área |
+| Comentários da contratada e da contratante | `rdo.consolidar` ou `rdo.ver_geral` |
+| Ver lançamentos de colegas | quem revisa/aprova a área ou tem `rdo.ver_geral` |
+| PDF Geral | `rdo.ver_geral` + `relatorio.gerar` |
+| Logomarca da organização | `admin.organizacao` |
+| Construtoras e suas logomarcas | `admin.obras` |

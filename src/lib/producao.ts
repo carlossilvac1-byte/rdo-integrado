@@ -3,7 +3,7 @@ import { ok, redeOuCache } from './dados';
 import { supabase } from './supabase';
 import type { ProducaoLocal } from '@/offline/db';
 
-export interface Atividade { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; unidade: string; por_estrutura: boolean; ordem: number; ativa: boolean; grupo?: string | null; codigo?: string | null }
+export interface Atividade { id: string; area_id: string; chave: string; nome_i18n: Record<string, string>; unidade: string; por_estrutura: boolean; ordem: number; ativa: boolean; grupo?: string | null; codigo?: string | null; catalogo?: string | null }
 
 /** "11.4.2 LANÇAMENTO | CONDUTOR - Lançamento" quando a atividade tem item/grupo (catálogo de LT); senão só o nome. */
 export function nomeAtividade(a: Pick<Atividade, 'codigo' | 'grupo'>, nome: string): string {
@@ -19,12 +19,17 @@ export interface IndicadorAtividade {
 export interface Indicadores { torres: number; atividades: IndicadorAtividade[]; serie: { data: string; atividade_id: string; quantidade: number }[] }
 
 export const obterAtividades = (org: string) => redeOuCache<Atividade[]>(`atividades:${org}`, async () =>
-  ok(await supabase.from('atividades').select('id,area_id,chave,nome_i18n,unidade,por_estrutura,ordem,ativa,grupo,codigo')
+  ok(await supabase.from('atividades').select('id,area_id,chave,nome_i18n,unidade,por_estrutura,ordem,ativa,grupo,codigo,catalogo')
     .eq('organizacao_id', org).is('excluido_em', null).order('ordem').order('chave')) as Atividade[]);
 
 export const obterProducaoArea = (rdoArea: string) => redeOuCache<ProducaoServidor[]>(`producao:${rdoArea}`, async () =>
   ok(await supabase.from('producao').select('id,rdo_area_id,area_id,atividade_id,estrutura_id,quantidade,observacao,autor_id,criado_em')
     .eq('rdo_area_id', rdoArea).is('excluido_em', null).order('criado_em')) as ProducaoServidor[]);
+
+/** Lançamentos do formato anterior ("Produção do dia") do RDO inteiro: seguem aparecendo na tela e nos relatórios. */
+export const obterProducaoRdo = (rdo: string) => redeOuCache<ProducaoServidor[]>(`producao_rdo:${rdo}`, async () =>
+  ok(await supabase.from('producao').select('id,rdo_area_id,area_id,atividade_id,estrutura_id,quantidade,observacao,autor_id,criado_em')
+    .eq('rdo_id', rdo).is('excluido_em', null).order('criado_em')) as ProducaoServidor[]);
 
 /** Torres já lançadas por atividade na obra (aviso antes de lançar de novo; o servidor confere). */
 export const obterTorresLancadas = (obra: string) => redeOuCache<{ atividade_id: string; estrutura_id: string }[]>(`torres_lancadas:${obra}`, async () => {

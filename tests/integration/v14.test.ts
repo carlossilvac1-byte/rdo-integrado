@@ -67,12 +67,12 @@ describe('efetivo do dia', () => {
     const [{ n }] = await asAdmin(`select count(*)::int n from efetivo_dia where obra_id=$1 and excluido_em is not null`, [C.obra]);
     expect(n).toBe(3);
   });
-  it('categoria ou quantidade inválida é recusada; cada fiscal vê o seu; gestor vê tudo', async () => {
+  it('categoria ou quantidade inválida é recusada; v2.0: lista única do RDO, vista por todos da obra', async () => {
     await expect(asUser(C.fiscal.id, `select public.salvar_efetivo($1,$2,$3)`, [C.obra, hoje(), JSON.stringify([{ ...linhas[0], quantidade: 0 }])])).rejects.toThrow(/check/);
     await expect(asUser(C.fiscal.id, `select public.salvar_efetivo($1,$2,$3)`, [C.obra, hoje(), JSON.stringify([{ ...linhas[0], categoria: 'outra' }])])).rejects.toThrow(/check/);
     await asUser(C.fiscal2.id, `select public.salvar_efetivo($1,$2,$3)`, [C.obra, hoje(), JSON.stringify([linhas[0]])]);
     expect(await asUser(C.fiscal2.id, `select id from efetivo_dia where excluido_em is null`)).toHaveLength(1);
-    expect(await asUser(C.gestor.id, `select id from efetivo_dia where excluido_em is null`)).toHaveLength(4);
+    expect(await asUser(C.gestor.id, `select id from efetivo_dia where excluido_em is null`)).toHaveLength(1);
   });
 });
 

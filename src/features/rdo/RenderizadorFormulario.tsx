@@ -1,4 +1,4 @@
-import { Camera, FileText, LocateFixed, Trash2 } from 'lucide-react';
+import { Camera, FileText, Images, LocateFixed, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Miniatura } from '@/components/Miniatura';
@@ -153,20 +153,34 @@ export function RenderizadorFormulario({ esquema, dados, aoMudar, arquivos = {},
             )}
             {!dis && !cheio && aoAdicionarArquivo && (
               <>
-                <input ref={(el) => { entradas.current[c.chave] = el; }} type="file" className="sr-only" data-testid={`arquivo-${c.chave}`}
-                  accept={ehFoto ? 'image/*' : 'application/pdf'} {...(ehFoto ? { capture: 'environment' as const } : {})}
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!f) return;
-                    setOcupado(c.chave);
-                    try { await aoAdicionarArquivo(c, f); } finally { setOcupado(null); }
-                  }} />
-                <button type="button" disabled={ocupado === c.chave} onClick={() => entradas.current[c.chave]?.click()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-marinho ring-1 ring-inset ring-slate-300 disabled:opacity-60">
-                  {ehFoto ? <Camera className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
-                  {ocupado === c.chave ? t('app.carregando') : ehFoto ? t('form.adicionarFoto') : t('form.adicionarDocumento')}
-                </button>
+                {([...(ehFoto ? ['camera'] : []), 'galeria'] as const).map((origem) => {
+                  const chave = `${c.chave}:${origem}`;
+                  return (
+                    <input key={chave} ref={(el) => { entradas.current[chave] = el; }} type="file" className="sr-only" tabIndex={-1} aria-hidden
+                      data-testid={origem === 'camera' || !ehFoto ? `arquivo-${c.chave}` : `galeria-${c.chave}`}
+                      accept={ehFoto ? 'image/*' : 'application/pdf'} {...(origem === 'camera' ? { capture: 'environment' as const } : { multiple: true })}
+                      onChange={async (e) => {
+                        const fs = [...(e.target.files ?? [])].slice(0, c.max !== undefined ? Math.max(0, c.max - lista.length) : 30);
+                        e.target.value = '';
+                        if (!fs.length) return;
+                        setOcupado(c.chave);
+                        try { for (const f of fs) await aoAdicionarArquivo(c, f); } finally { setOcupado(null); }
+                      }} />
+                  );
+                })}
+                <div className="flex gap-2">
+                  {ehFoto && (
+                    <button type="button" disabled={ocupado === c.chave} onClick={() => entradas.current[`${c.chave}:camera`]?.click()}
+                      className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-marinho-50 px-3 text-sm font-semibold text-marinho ring-1 ring-inset ring-marinho/20 disabled:opacity-60">
+                      <Camera className="h-5 w-5" aria-hidden />{ocupado === c.chave ? t('app.carregando') : t('form.tirarFoto')}
+                    </button>
+                  )}
+                  <button type="button" disabled={ocupado === c.chave} onClick={() => entradas.current[`${c.chave}:galeria`]?.click()}
+                    className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-marinho ring-1 ring-inset ring-slate-300 disabled:opacity-60">
+                    {ehFoto ? <Images className="h-5 w-5" aria-hidden /> : <FileText className="h-5 w-5" aria-hidden />}
+                    {ehFoto ? t('form.galeria') : ocupado === c.chave ? t('app.carregando') : t('form.adicionarDocumento')}
+                  </button>
+                </div>
               </>
             )}
             {lista.length === 0 && dis && <p className="text-sm text-slate-500">—</p>}

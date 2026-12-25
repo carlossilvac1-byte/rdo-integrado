@@ -6,17 +6,15 @@ import { sincronizar } from '@/offline/sync';
 export async function sincronizarAgora(qc: QueryClient) {
   const r = await sincronizar(apiSupabase);
   if (r === 'sincronizado' || r === 'erro') {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['registros'] }),
-      qc.invalidateQueries({ queryKey: ['rdo'] }),
-      qc.invalidateQueries({ queryKey: ['rdos'] }),
-      qc.invalidateQueries({ queryKey: ['rdo_areas'] }),
-      qc.invalidateQueries({ queryKey: ['producao'] }),
-      qc.invalidateQueries({ queryKey: ['ocorrencias'] }),
-      qc.invalidateQueries({ queryKey: ['ocorrencia'] }),
-      qc.invalidateQueries({ queryKey: ['torres_lancadas'] }),
-      qc.invalidateQueries({ queryKey: ['condicoes'] }),
-    ]);
+    await Promise.all(['registros', 'registros_rdo', 'producao', 'producao_rdo', 'rdo', 'rdos', 'rdo_areas', 'ocorrencias', 'ocorrencia', 'torres_lancadas', 'efetivo', 'indicadores']
+      .map((k) => qc.invalidateQueries({ queryKey: [k] })));
   }
   return r;
+}
+
+let agendado: ReturnType<typeof setTimeout> | undefined;
+/** Salvamento automático: sobe pouco depois da última alteração, sem um envio por tecla. */
+export function agendarSincronizacao(qc: QueryClient, espera = 2500) {
+  clearTimeout(agendado);
+  agendado = setTimeout(() => { if (navigator.onLine) void sincronizarAgora(qc); }, espera);
 }

@@ -18,6 +18,7 @@ import { supabase } from '@/lib/supabase';
 import { agoraMs } from '@/lib/tempo';
 import { bancoLocal, type OcorrenciaDados, type OcorrenciaLocal } from '@/offline/db';
 import { prepararArquivo } from '@/offline/fotos';
+import { IMPEDIMENTOS_TORRE } from '@/features/relatorios/montar';
 import { corGravidade, corStatusOc } from './cores';
 import { useDetalheOcorrencia, useFotosOcorrencia, useOcorrencias, usePessoasDaObra } from './hooks';
 
@@ -54,8 +55,8 @@ function Editor({ id, atual, doServidor, inicial }: { id: string; atual?: Ocorre
   const [area, setArea] = useState(atual?.area_id ?? inicial.area);
   const [d, setD] = useState<OcorrenciaDados>(() => {
     if (!atual) return { ...novaOcorrencia(inicial.data > hoje ? hoje : inicial.data) };
-    const { tipo, categoria, gravidade, titulo, descricao, data_ocorrencia, estrutura_id, responsavel_id, responsavel_nome, prazo, status, retorno, concluida_em, motivo_cancelamento } = atual;
-    return { tipo, categoria, gravidade, titulo, descricao, data_ocorrencia, estrutura_id, responsavel_id, responsavel_nome, prazo, status, retorno, concluida_em, motivo_cancelamento };
+    const { tipo, categoria, gravidade, titulo, descricao, data_ocorrencia, estrutura_id, responsavel_id, responsavel_nome, prazo, status, retorno, concluida_em, motivo_cancelamento, impedimento = null, torres_afetadas = null, frente = null } = atual;
+    return { tipo, categoria, gravidade, titulo, descricao, data_ocorrencia, estrutura_id, responsavel_id, responsavel_nome, prazo, status, retorno, concluida_em, motivo_cancelamento, impedimento, torres_afetadas, frente };
   });
   const [acao, setAcao] = useState<Acao>(null);
   const [erros, setErros] = useState<string[]>([]);
@@ -215,7 +216,16 @@ function Editor({ id, atual, doServidor, inicial }: { id: string; atual?: Ocorre
           <Selecao rotulo={t('oc.campo.tipo')} disabled={ro} value={d.tipo} onChange={(e) => set('tipo', e.target.value as OcorrenciaDados['tipo'])}>
             <option value="ocorrencia">{t('oc.tipo.ocorrencia')}</option>
             <option value="pendencia">{t('oc.tipo.pendencia')}</option>
+            <option value="impedimento">{t('oc.tipo.impedimento')}</option>
           </Selecao>
+          {d.tipo === 'impedimento' && <>
+            <Selecao rotulo={t('dia.motivoImpedimento')} required disabled={ro} value={d.impedimento ?? ''} onChange={(e) => set('impedimento', e.target.value || null)}>
+              <option value="">{t('form.selecione')}</option>
+              {IMPEDIMENTOS_TORRE.map((x) => <option key={x} value={x}>{t(`imp.tipo.${x}`)}</option>)}
+            </Selecao>
+            <Campo rotulo={t('dia.torresAfetadas')} type="number" min={0} max={5000} step={1} disabled={ro} value={d.torres_afetadas ?? ''} onChange={(e) => set('torres_afetadas', e.target.value === '' ? null : Math.trunc(Number(e.target.value)))} />
+          </>}
+          <Campo rotulo={`${t('atv.frente')} (${t('form.opcional')})`} maxLength={200} disabled={ro} value={d.frente ?? ''} onChange={(e) => set('frente', e.target.value || null)} />
           <Selecao rotulo={t('oc.campo.categoria')} disabled={ro} value={d.categoria} onChange={(e) => set('categoria', e.target.value)}>
             {CATEGORIAS.map((c) => <option key={c} value={c}>{t(`oc.categoria.${c}`)}</option>)}
           </Selecao>

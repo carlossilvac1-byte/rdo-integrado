@@ -6,13 +6,13 @@
  * - Conflito de revisão fica marcado para o usuário decidir.
  */
 import { useSyncExternalStore } from 'react';
-import { bancoLocal, type CondicoesLocal, type EfetivoLocal, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
+import { bancoLocal, type CondicoesLocal, type DiaLocal, type EfetivoLocal, type Nucleo, type FotoLocal, type OcorrenciaLocal, type ProducaoLocal, type RegistroLocal } from './db';
 import { extensao, sha256 } from './fotos';
 
 export type EstadoSync = 'online' | 'offline' | 'sincronizando' | 'sincronizado' | 'erro';
 
 export interface ApiSync {
-  salvarRegistro(r: RegistroLocal, opId: string): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown> }>;
+  salvarRegistro(r: RegistroLocal, opId: string): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown>; nucleo?: Nucleo }>;
   excluirRegistro(id: string): Promise<void>;
   enviarArquivo(path: string, bytes: ArrayBuffer, mime: string): Promise<void>;
   registrarAnexo(f: FotoLocal, path: string, hash: string): Promise<void>;
@@ -20,7 +20,8 @@ export interface ApiSync {
   excluirProducao(id: string): Promise<void>;
   salvarOcorrencia(o: OcorrenciaLocal, opId: string, anexos: AnexoEnviado[]): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown> }>;
   salvarCondicoes(c: CondicoesLocal): Promise<void>;
-  salvarEfetivo(e: EfetivoLocal): Promise<void>;
+  salvarEfetivo(e: EfetivoLocal, opId: string): Promise<{ situacao: 'ok' | 'conflito'; revisao: number }>;
+  salvarDia(d: DiaLocal, opId: string): Promise<{ situacao: 'ok' | 'conflito'; revisao: number; dados?: Record<string, unknown> }>;
 }
 
 /** Foto de ocorrência já no Storage, registrada junto com a ocorrência. */
@@ -57,15 +58,16 @@ export function useSync() {
 }
 
 export async function contarPendentes(): Promise<number> {
-  const [regs, fotos, prod, ocs, cond, efet] = await Promise.all([
+  const [regs, fotos, prod, ocs, cond, efet, dia] = await Promise.all([
     bancoLocal.registros.where('status').anyOf('pendente', 'erro', 'conflito').count(),
     bancoLocal.fotos.filter((f) => f.alvo !== 'ocorrencia').count(),
     bancoLocal.producao.where('status').anyOf('pendente', 'erro').count(),
     bancoLocal.ocorrencias.where('status').anyOf('pendente', 'erro', 'conflito').count(),
     bancoLocal.condicoes.where('status').anyOf('pendente', 'erro').count(),
-    bancoLocal.efetivo.where('status').anyOf('pendente', 'erro').count(),
+    bancoLocal.efetivo.where('status').anyOf('pendente', 'erro', 'conflito').count(),
+    bancoLocal.dia.where('status').anyOf('pendente', 'erro', 'conflito').count(),
   ]);
-  return regs + fotos + prod + ocs + cond + efet;
+  return regs + fotos + prod + ocs + cond + efet + dia;
 }
 
 // ------------------------------------------------------------------ ciclo
@@ -88,6 +90,10 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
     const limite = Date.now() - 864e5;
     await bancoLocal.producao.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite).delete();
     await bancoLocal.ocorrencias.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite).delete();
+    await bancoLocal.dia.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite).delete();
+    await bancoLocal.efetivo.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite).delete();
+    const comFoto = new Set((await bancoLocal.fotos.toArray()).map((f) => f.registro_id));
+    await bancoLocal.registros.where('status').equals('sincronizado').filter((x) => x.atualizado_em < limite && !comFoto.has(x.id)).delete();
     // 1. Exclusões
     for (const r of await bancoLocal.registros.filter((x) => Boolean(x.excluir)).toArray()) {
       if (r.revisao > 0) await api.excluirRegistro(r.id);
@@ -100,23 +106,26 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
     const fila = (await bancoLocal.registros.where('status').equals('pendente').toArray()).sort((a, b) => a.criado_em - b.criado_em);
     for (const r of fila) {
       const opId = r.op_id ?? crypto.randomUUID();
-      if (!r.op_id) await bancoLocal.registros.update(r.id, { op_id: opId });
+      // op_em marca o conteúdo que saiu com este op_id: se o envio cair e a pessoa continuar editando,
+      // o servidor pode devolver o resultado do conteúdo antigo; nesse caso envia de novo com chave nova
+      const opEm = r.op_id ? r.op_em ?? r.atualizado_em : r.atualizado_em;
+      if (!r.op_id) await bancoLocal.registros.update(r.id, { op_id: opId, op_em: opEm });
       try {
         const res = await api.salvarRegistro({ ...r, op_id: opId }, opId);
         const atual = await bancoLocal.registros.get(r.id);
         if (!atual) continue;
         if (res.situacao === 'conflito') {
-          await bancoLocal.registros.update(r.id, { status: 'conflito', op_id: undefined, servidor: { revisao: res.revisao, dados: res.dados ?? {} } });
+          await bancoLocal.registros.update(r.id, { status: 'conflito', op_id: undefined, op_em: undefined, servidor: { revisao: res.revisao, dados: res.dados ?? {}, nucleo: res.nucleo ?? undefined } });
           houveErro = true;
-        } else if (atual.atualizado_em === r.atualizado_em) {
-          await bancoLocal.registros.update(r.id, { status: 'sincronizado', revisao: res.revisao, op_id: undefined, erro: undefined, servidor: undefined });
+        } else if (atual.atualizado_em === opEm) {
+          await bancoLocal.registros.update(r.id, { status: 'sincronizado', revisao: res.revisao, op_id: undefined, op_em: undefined, erro: undefined, servidor: undefined });
         } else {
           // Usuário editou durante o envio: mantém pendente sobre a nova revisão
-          await bancoLocal.registros.update(r.id, { revisao: res.revisao, op_id: undefined });
+          await bancoLocal.registros.update(r.id, { revisao: res.revisao, op_id: undefined, op_em: undefined });
         }
       } catch (e) {
         if (ehErroDeRede(e)) throw e;
-        await bancoLocal.registros.update(r.id, { status: 'erro', erro: msg(e), op_id: undefined });
+        await bancoLocal.registros.update(r.id, { status: 'erro', erro: msg(e), op_id: undefined, op_em: undefined });
         houveErro = true;
       }
     }
@@ -206,19 +215,40 @@ async function ciclo(api: ApiSync): Promise<EstadoSync> {
         houveErro = true;
       }
     }
-    // 7. Efetivo do dia (substitui a lista da pessoa no dia: reenviar não duplica)
+    // 7. Condições, observações e comentários do RDO (só os campos alterados aqui)
+    for (const d of await bancoLocal.dia.where('status').equals('pendente').toArray()) {
+      try {
+        const res = await api.salvarDia(d, crypto.randomUUID());
+        const atual = await bancoLocal.dia.get(d.id);
+        if (!atual) continue;
+        if (res.situacao === 'conflito') {
+          await bancoLocal.dia.update(d.id, { status: 'conflito', servidor: { revisao: res.revisao, dados: res.dados ?? {} } });
+          houveErro = true;
+        } else if (atual.atualizado_em === d.atualizado_em) await bancoLocal.dia.update(d.id, { status: 'sincronizado', base: res.revisao, erro: undefined, servidor: undefined });
+        else await bancoLocal.dia.update(d.id, { base: res.revisao });
+      } catch (e) {
+        if (ehErroDeRede(e)) throw e;
+        await bancoLocal.dia.update(d.id, { status: 'erro', erro: msg(e) });
+        houveErro = true;
+      }
+    }
+    // 8. Efetivo do dia (lista única do RDO: reenviar não duplica)
     for (const f of await bancoLocal.efetivo.where('status').equals('pendente').toArray()) {
       try {
-        await api.salvarEfetivo(f);
+        const res = await api.salvarEfetivo(f, crypto.randomUUID());
         const atual = await bancoLocal.efetivo.get(f.id);
-        if (atual && atual.atualizado_em === f.atualizado_em) await bancoLocal.efetivo.update(f.id, { status: 'sincronizado', erro: undefined });
+        if (!atual) continue;
+        if (res.situacao === 'conflito') { await bancoLocal.efetivo.update(f.id, { status: 'conflito', revisao: res.revisao }); houveErro = true; }
+        else if (atual.atualizado_em === f.atualizado_em) await bancoLocal.efetivo.update(f.id, { status: 'sincronizado', base: res.revisao, revisao: res.revisao, erro: undefined });
+        else await bancoLocal.efetivo.update(f.id, { base: res.revisao });
       } catch (e) {
         if (ehErroDeRede(e)) throw e;
         await bancoLocal.efetivo.update(f.id, { status: 'erro', erro: msg(e) });
         houveErro = true;
       }
     }
-    if (!houveErro && (await bancoLocal.efetivo.where('status').equals('erro').count()) > 0) houveErro = true;
+    if (!houveErro && (await bancoLocal.efetivo.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
+    if (!houveErro && (await bancoLocal.dia.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.condicoes.where('status').equals('erro').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.registros.where('status').anyOf('erro', 'conflito').count()) > 0) houveErro = true;
     if (!houveErro && (await bancoLocal.producao.where('status').equals('erro').count()) > 0) houveErro = true;

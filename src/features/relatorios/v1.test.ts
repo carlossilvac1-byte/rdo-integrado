@@ -16,9 +16,9 @@ const base = (): ModeloRdo => ({
 });
 
 describe('modelos de relatório', () => {
-  it('sem modelo: tudo ligado, 2 fotos por linha, sem assinaturas', () => {
+  it('sem modelo: tudo ligado, 2 fotos por linha', () => {
     const c = configEfetiva(null);
-    expect(c.secoes).toMatchObject({ registros: true, fotos: true, producao: true, ocorrencias: true, historico: true, assinaturas: false });
+    expect(c.secoes).toMatchObject({ registros: true, fotos: true, atividades: true, ocorrencias: true, historico: true, assinaturas: true });
     expect(c.fotos_por_linha).toBe(2);
   });
   it('assinaturas preenchidas ligam a seção quando ela não foi definida', () => {
@@ -30,6 +30,10 @@ describe('modelos de relatório', () => {
     const l = [m({ nome: 'org' }), m({ nome: 'obra', obra_id: 'ob1' }), m({ nome: 'inativo', obra_id: 'ob2', ativo: false })];
     expect(modeloVigente(l, 'ob1')?.nome).toBe('obra');
     expect(modeloVigente(l, 'ob2')?.nome).toBe('org');
+    const c = [...l, m({ nome: 'construtora', construtora_id: 'c1' })];
+    expect(modeloVigente(c, 'ob2', 'c1')?.nome).toBe('construtora');
+    expect(modeloVigente(c, 'ob1', 'c1')?.nome).toBe('obra');       // o da obra vence
+    expect(modeloVigente(c, 'ob2', 'c2')?.nome).toBe('org');        // o de outra construtora não vale
   });
   it('filtra áreas e o que pertence a elas', () => {
     const m = aplicarConfig({ ...base(), config: configEfetiva({ areas: ['engenharia'] }) });
