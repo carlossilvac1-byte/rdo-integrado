@@ -70,6 +70,8 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
     }
   };
 
+  // Com o detalhamento ligado, a tabela traz só o começo de descrições muito longas
+  const resumir = (d: string) => (sec.registros && d.length > 260 ? `${d.slice(0, 260).replace(/\s+\S*$/, '')}... (${tx.t('doc.verDetalhe')})` : d);
   const tabelaAtividades = (linhas: LinhaAtividade[]) => {
     const comPlan = linhas.some((l) => l.planejada !== '--') && !cfg.campos_ocultos.includes('quantidade_planejada');
     const comCodigo = linhas.some((l) => l.codigo);
@@ -81,7 +83,7 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
         grupo = a.grupo;
         out.push({ grupo: true, celulas: [...(comCodigo ? [a.codigo.split('.').slice(0, -1).join('.') || a.codigo] : []), grupo, ...vazias] });
       }
-      out.push({ celulas: [...(comCodigo ? [a.codigo || '--'] : []), a.nome, a.unidade, ...(comPlan ? [a.planejada] : []), a.quantidade, a.descricao || '--'] });
+      out.push({ celulas: [...(comCodigo ? [a.codigo || '--'] : []), a.nome, a.unidade, ...(comPlan ? [a.planejada] : []), a.quantidade, resumir(a.descricao) || '--'] });
     }
     const fixas = [...(comCodigo ? [14] : []), comCodigo ? 58 : 68, 13, ...(comPlan ? [16] : []), 16];
     f.tabela([...(comCodigo ? [tx.t('pdfc.item')] : []), tx.t('pdfc.atividade'), tx.t('pdfc.und'), ...(comPlan ? [tx.t('doc.prev')] : []), tx.t('pdfc.qtdAbrev'), tx.t('pdfc.descricao')],
@@ -112,7 +114,7 @@ export function gerarPdf(m: ModeloRdo, imagens: Record<string, ImagemRel>, tx: T
   const registros = () => {
     const areas = m.areas.filter((a) => a.registros.length || a.semOcorrencia || a.motivoDevolucao || ind);
     if (!areas.length) return;
-    f.faixa(ind ? tx.t('doc.detalhe') : tx.t('pdfp.registrosAreas'));
+    f.faixa(ind ? tx.t('doc.detalhe') : tx.t('pdfp.registrosAreas'), 6, sec.fotos && !fotosNoFim && areas[0]!.registros[0]?.fotos.length ? 42 + f.alturaFotos(porLinha) : 24);
     for (const a of areas) {
       if (sec.fotos && !fotosNoFim && a.registros[0]?.fotos.length) f.garantir(40 + f.alturaFotos(porLinha));   // nome da área nunca fica sozinho no pé
       if (!ind) f.subfaixa(a.nome.toUpperCase(), a.statusTexto, CINZA2);

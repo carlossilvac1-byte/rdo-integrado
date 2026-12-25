@@ -1147,7 +1147,8 @@
     "validacao": "Situación de validación",
     "enviadoPor": "Enviado por",
     "aprovadoPor": "Aprobado por",
-    "aprovacao": "Aprobación"
+    "aprovacao": "Aprobación",
+    "verDetalhe": "ver detalle"
   },
   "marca": {
     "explica": "El logotipo enviado aquí aparece en la aplicación y en todos los PDF. Acepta PNG, JPG o WebP.",

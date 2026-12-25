@@ -1147,7 +1147,8 @@
     "validacao": "Validation status",
     "enviadoPor": "Sent by",
     "aprovadoPor": "Approved by",
-    "aprovacao": "Approval"
+    "aprovacao": "Approval",
+    "verDetalhe": "see details"
   },
   "marca": {
     "explica": "The logo uploaded here appears in the app and in every PDF. PNG, JPG or WebP.",

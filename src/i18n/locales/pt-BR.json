@@ -1147,7 +1147,8 @@
     "validacao": "Situação de validação",
     "enviadoPor": "Enviado por",
     "aprovadoPor": "Aprovado por",
-    "aprovacao": "Aprovação"
+    "aprovacao": "Aprovação",
+    "verDetalhe": "ver detalhamento"
   },
   "marca": {
     "explica": "A logomarca enviada aqui aparece no aplicativo e em todos os PDFs. Aceita PNG, JPG ou WebP.",

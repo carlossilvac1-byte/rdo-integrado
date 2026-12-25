@@ -93,11 +93,13 @@ export class Folha {
       this.y += hc;
     };
     this.garantir(12); cabecalho();
-    for (const l of linhas) {
+    const altura = (l: LinhaTabela) => { this.fonte(7.5, l.grupo ? 'bold' : 'normal'); return Math.max(4.8, ...l.celulas.map((c, i) => this.quebrar(c, larg[i]! - 3).length * 3.3 + 1.5)); };
+    for (const [n, l] of linhas.entries()) {
+      const prox = l.grupo && linhas[n + 1] && !linhas[n + 1]!.grupo ? altura(linhas[n + 1]!) : 0;   // título de grupo acompanha a primeira linha
       this.fonte(7.5, l.grupo ? 'bold' : 'normal');
       const cel = l.celulas.map((c, i) => this.quebrar(c, larg[i]! - 3));
       const h = Math.max(4.8, ...cel.map((c) => c.length * 3.3 + 1.5));
-      if (this.y + h > this.BASE) { this.nova(); cabecalho(); this.fonte(7.5, l.grupo ? 'bold' : 'normal'); }
+      if (this.y + h + prox > this.BASE) { this.nova(); cabecalho(); this.fonte(7.5, l.grupo ? 'bold' : 'normal'); }
       this.caixa(x0, this.y, total, h, l.grupo ? CINZA : l.destaque);
       cel.forEach((c, i) => {
         if (i > 0 && !l.grupo) d.line(xs[i]!, this.y, xs[i]!, this.y + h);
